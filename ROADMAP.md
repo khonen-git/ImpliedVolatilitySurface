@@ -103,7 +103,7 @@ IVSurface/
 
 ### Phase 2 — Pipeline de données
 **Durée estimée** : 1 jour  
-**Statut** : 🔲 À faire
+**Statut** : ✅ Terminé
 
 **Récupérer par quote**
 ```
@@ -113,15 +113,15 @@ risk_free_rate, dividend_yield
 ```
 
 **Calculer**
-- [ ] Temps à maturité `T` (années)
-- [ ] Forward log-moneyness `k = ln(K/F)` (préféré au strike brut)
-- [ ] Mid price : `(bid + ask) / 2`
+- [x] Temps à maturité `T` (années)
+- [x] Forward log-moneyness `k = ln(K/F)` (préféré au strike brut)
+- [x] Mid price : `(bid + ask) / 2`
 
 **Nettoyage**
-- [ ] Exclure bid = 0 ou ask = 0
-- [ ] Filtrer spread relatif > 20 % du mid
-- [ ] Exclure IV hors bornes [1 %, 300 %]
-- [ ] Exclure deep ITM/OTM illiquides (volume / open interest faibles)
+- [x] Exclure bid = 0 ou ask = 0
+- [x] Filtrer spread relatif > 20 % du mid
+- [x] Exclure IV hors bornes [1 %, 300 %]
+- [x] Exclure deep ITM/OTM illiquides (volume / open interest faibles)
 
 **Livrable** : module `data/` avec cache parquet, DataFrame propre prêt pour l'inversion IV.
 

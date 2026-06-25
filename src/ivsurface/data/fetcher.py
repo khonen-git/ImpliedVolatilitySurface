@@ -12,6 +12,15 @@ DEFAULT_RISK_FREE_TICKER = "^IRX"
 DEFAULT_CACHE_DIR = Path("data/cache")
 
 
+def normalize_dividend_yield(raw: float | None) -> float | None:
+    """Normalize yfinance dividend yield to a decimal ratio."""
+    if raw is None:
+        return None
+    if raw > 0.5:
+        return raw / 100.0
+    return raw
+
+
 def fetch_underlying(ticker: str) -> dict[str, float | str]:
     """Return spot price and dividend yield for an underlying ticker."""
     stock = yf.Ticker(ticker)
@@ -27,7 +36,7 @@ def fetch_underlying(ticker: str) -> dict[str, float | str]:
 
     dividend_yield = info.get("dividendYield")
     if dividend_yield is not None:
-        dividend_yield = float(dividend_yield)
+        dividend_yield = normalize_dividend_yield(float(dividend_yield))
 
     return {
         "ticker": ticker.upper(),
@@ -112,11 +121,13 @@ def save_options_chain(
     ticker: str,
     *,
     cache_dir: Path = DEFAULT_CACHE_DIR,
+    label: str | None = None,
 ) -> Path:
     """Persist an options chain DataFrame to parquet."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(tz=UTC).strftime("%Y%m%d_%H%M%S")
-    path = cache_dir / f"{ticker.upper()}_options_{timestamp}.parquet"
+    base = label or f"{ticker.upper()}_options"
+    path = cache_dir / f"{base}_{timestamp}.parquet"
     df.to_parquet(path, index=False)
     return path
 

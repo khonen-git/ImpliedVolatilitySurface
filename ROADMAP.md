@@ -84,18 +84,18 @@ IVSurface/
 
 ### Phase 1 — Black-Scholes
 **Durée estimée** : 1–2 jours  
-**Statut** : 🔲 À faire
+**Statut** : ✅ Terminé
 
 **Implémenter**
-- [ ] Formules call/put européen (`N(d1)`, `N(d2)`)
-- [ ] Forward : `F = S · exp((r − q) · T)`
-- [ ] Inversion IV : Newton-Raphson avec vega, fallback bisection
-- [ ] Greeks analytiques : delta, gamma, vega, theta, rho
+- [x] Formules call/put européen (`N(d1)`, `N(d2)`)
+- [x] Forward : `F = S · exp((r − q) · T)`
+- [x] Inversion IV : Newton-Raphson avec vega, fallback bisection
+- [x] Greeks analytiques : delta, gamma, vega, theta, rho
 
 **Valider**
-- [ ] Put-call parity
-- [ ] Limites extrêmes (T → 0, σ → 0)
-- [ ] Cross-check systématique contre `py_vollib` sur une grille (S, K, T, r, σ)
+- [x] Put-call parity
+- [x] Limites extrêmes (T → 0, σ → 0)
+- [x] Cross-check systématique contre `py_vollib` sur une grille (S, K, T, r, σ)
 
 **Livrable** : module `pricing/` testé, notebook `01_black_scholes.ipynb`.
 

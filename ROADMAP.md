@@ -167,14 +167,14 @@ où `k = ln(K/F)` et `w = σ_IV² · T`.
 
 ### Phase 5 — Présentation
 **Durée estimée** : 1 jour  
-**Statut** : 🔲 À faire
+**Statut** : ✅ Terminé
 
 **Application Streamlit**
-- [ ] Sélecteur ticker + date
-- [ ] Smile par maturité (slider expiry)
-- [ ] Surface 3D interactive (Plotly)
-- [ ] Table Greeks sur un contrat sélectionné
-- [ ] Overlay market IV vs SVI fit
+- [x] Sélecteur ticker + date
+- [x] Smile par maturité (slider expiry)
+- [x] Surface 3D interactive (Plotly)
+- [x] Table Greeks sur un contrat sélectionné
+- [x] Overlay market IV vs SVI fit
 
 **Alternative** : notebooks Jupyter exportés en HTML.
 

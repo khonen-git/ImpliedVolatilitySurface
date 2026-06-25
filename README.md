@@ -39,6 +39,16 @@ Script de validation :
 python scripts/fetch_spy.py
 ```
 
+## Application Streamlit
+
+```bash
+source .venv/bin/activate
+streamlit run src/ivsurface/viz/app.py
+```
+
+- **Live** : fetch yfinance en temps réel (nécessite le réseau)
+- **Cache** : chargement d'un parquet `data/cache/{TICKER}_clean_*.parquet`
+
 ## Tests
 
 ```bash

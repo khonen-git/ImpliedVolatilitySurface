@@ -1,0 +1,217 @@
+"""Streamlit application for implied volatility surface exploration."""
+
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+from ivsurface.data.fetcher import DEFAULT_CACHE_DIR
+from ivsurface.pricing import greeks
+from ivsurface.viz.helpers import (
+    PipelineResult,
+    contract_row,
+    fetch_clean_chain,
+    list_cache_files,
+    run_pipeline,
+)
+from ivsurface.viz.plots import (
+    plot_iv_scatter_3d,
+    plot_smile,
+    plot_surface_3d,
+    plot_svi_fit_errors,
+    plot_svi_smile,
+)
+
+
+@st.cache_data(show_spinner="Chargement des données...")
+def load_market_data(
+    ticker: str,
+    max_expiries: int,
+    source: str,
+    cache_path: str | None,
+) -> tuple[pd.DataFrame, dict[str, object]]:
+    """Fetch or load cached market data."""
+    return fetch_clean_chain(
+        ticker,
+        max_expiries=max_expiries,
+        source=source,
+        cache_path=cache_path,
+    )
+
+
+@st.cache_data(show_spinner="Construction de la surface...")
+def load_pipeline(
+    df: pd.DataFrame,
+    stats_json: str,
+) -> PipelineResult:
+    """Run the IV surface pipeline with caching."""
+    del stats_json
+    return run_pipeline(df)
+
+
+def _format_expiry(expiry: pd.Timestamp) -> str:
+    return f"{pd.Timestamp(expiry).date()}"
+
+
+def _sidebar() -> tuple[str, int, str, str | None, bool]:
+    st.sidebar.header("Paramètres")
+    ticker = st.sidebar.text_input("Ticker", value="SPY").upper().strip()
+    source_label = st.sidebar.radio("Source", ["Live (yfinance)", "Cache parquet"])
+    source = "cache" if source_label.startswith("Cache") else "live"
+
+    cache_path: str | None = None
+    if source == "cache":
+        cache_files = list_cache_files(ticker, DEFAULT_CACHE_DIR)
+        if not cache_files:
+            st.sidebar.warning(f"Aucun cache trouvé pour {ticker}")
+        else:
+            labels = [path.name for path in cache_files]
+            selected = st.sidebar.selectbox("Fichier cache", labels)
+            cache_path = str(DEFAULT_CACHE_DIR / selected)
+
+    max_expiries = st.sidebar.slider("Max expiries", min_value=3, max_value=15, value=6)
+    refresh = st.sidebar.button("Refresh")
+    return ticker, max_expiries, source, cache_path, refresh
+
+
+def _render_metadata(stats: dict[str, object]) -> None:
+    st.sidebar.subheader("Marché")
+    if "spot" in stats:
+        st.sidebar.metric("Spot", f"{float(stats['spot']):.2f}")
+    elif "underlying" in stats and isinstance(stats["underlying"], dict):
+        st.sidebar.metric("Spot", f"{float(stats['underlying']['spot']):.2f}")
+    if "risk_free_rate" in stats:
+        st.sidebar.metric("Taux sans risque", f"{float(stats['risk_free_rate']):.2%}")
+    elif isinstance(stats.get("risk_free_rate"), dict):
+        st.sidebar.metric("Taux sans risque", f"{float(stats['risk_free_rate']['rate']):.2%}")
+    if "dividend_yield" in stats:
+        st.sidebar.metric("Dividend yield", f"{float(stats['dividend_yield']):.2%}")
+    if "fetched_at" in stats:
+        st.sidebar.caption(f"Fetched at: {stats['fetched_at']}")
+    st.sidebar.caption(
+        f"Quotes: {stats.get('final_rows', '—')} | Expiries: {stats.get('expiries', '—')}"
+    )
+
+
+def _tab_smile(result: PipelineResult) -> None:
+    st.subheader("Smile — marché vs SVI")
+    expiries = sorted(result.calibrations.keys())
+    if not expiries:
+        st.warning("Aucune calibration SVI disponible.")
+        return
+
+    expiry_labels = {_format_expiry(e): e for e in expiries}
+    selected_label = st.selectbox("Expiry", list(expiry_labels.keys()))
+    expiry = expiry_labels[selected_label]
+
+    show_flat = st.checkbox("Afficher volatilité constante (ATM)", value=False)
+    col1, col2 = st.columns(2 if show_flat else 1)
+
+    with col1:
+        st.plotly_chart(
+            plot_svi_smile(result.grid, expiry, result.calibrations[expiry]),
+            use_container_width=True,
+        )
+    if show_flat:
+        with col2:
+            st.plotly_chart(
+                plot_smile(result.grid, expiry, show_constant_vol=True),
+                use_container_width=True,
+            )
+
+
+def _tab_surface(result: PipelineResult) -> None:
+    st.subheader("Surface 3D")
+    grid = result.grid
+    t_range = (float(grid["t_years"].min()), float(grid["t_years"].max()))
+    k_range = (float(grid["log_moneyness"].min()), float(grid["log_moneyness"].max()))
+
+    st.plotly_chart(plot_iv_scatter_3d(grid), use_container_width=True)
+    st.plotly_chart(
+        plot_surface_3d(result.interpolator, t_range, k_range),
+        use_container_width=True,
+    )
+
+
+def _tab_greeks(result: PipelineResult) -> None:
+    st.subheader("Greeks")
+    df = result.df
+    expiries = sorted(df["expiry"].unique())
+    expiry_labels = {_format_expiry(e): pd.Timestamp(e) for e in expiries}
+    selected_expiry_label = st.selectbox("Expiry ", list(expiry_labels.keys()))
+    expiry = expiry_labels[selected_expiry_label]
+
+    subset = df[pd.to_datetime(df["expiry"]) == expiry]
+    option_type = st.selectbox("Type", sorted(subset["option_type"].unique()))
+    type_subset = subset[subset["option_type"] == option_type]
+    strikes = sorted(type_subset["strike"].unique())
+    strike = st.selectbox("Strike", strikes)
+
+    row = contract_row(df, expiry, option_type, float(strike))
+    g = greeks(
+        float(row["underlying_price"]),
+        float(row["strike"]),
+        float(row["t_years"]),
+        float(row["risk_free_rate"]),
+        float(row["iv_mid"]),
+        option_type,  # type: ignore[arg-type]
+        float(row["dividend_yield"]),
+    )
+
+    st.metric("Mid price", f"{float(row['mid_price']):.4f}")
+    cols = st.columns(5)
+    for col, (name, value) in zip(cols, g.items(), strict=True):
+        col.metric(name.capitalize(), f"{float(value):.6f}")
+
+
+def _tab_metrics(result: PipelineResult) -> None:
+    st.subheader("Métriques SVI")
+    st.dataframe(result.metrics, use_container_width=True)
+    st.plotly_chart(plot_svi_fit_errors(result.metrics), use_container_width=True)
+
+
+def main() -> None:
+    st.set_page_config(page_title="IVSurface", layout="wide")
+    st.title("IVSurface — Implied Volatility Surface")
+
+    ticker, max_expiries, source, cache_path, refresh = _sidebar()
+    if refresh:
+        st.cache_data.clear()
+
+    if source == "cache" and not cache_path:
+        st.info("Sélectionnez un fichier cache ou passez en mode Live.")
+        return
+
+    try:
+        df, stats = load_market_data(ticker, max_expiries, source, cache_path)
+    except Exception as exc:  # noqa: BLE001
+        st.error(f"Erreur de chargement : {exc}")
+        return
+
+    if df.empty:
+        st.warning("Aucune donnée disponible.")
+        return
+
+    _render_metadata(stats)
+
+    try:
+        pipeline = load_pipeline(df, str(stats))
+    except Exception as exc:  # noqa: BLE001
+        st.error(f"Erreur pipeline : {exc}")
+        return
+
+    tab_smile, tab_surface, tab_greeks, tab_metrics = st.tabs(
+        ["Smile / SVI", "Surface 3D", "Greeks", "Métriques SVI"]
+    )
+    with tab_smile:
+        _tab_smile(pipeline)
+    with tab_surface:
+        _tab_surface(pipeline)
+    with tab_greeks:
+        _tab_greeks(pipeline)
+    with tab_metrics:
+        _tab_metrics(pipeline)
+
+
+if __name__ == "__main__":
+    main()

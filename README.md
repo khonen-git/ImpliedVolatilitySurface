@@ -1,0 +1,73 @@
+# IVSurface
+
+Construction et calibration d'une **surface de volatilité implicite** à partir de données d'options réelles.
+
+Objectif pédagogique : comprendre le pricing Black-Scholes, reconstruire une surface IV, calibrer SVI, et présenter les résultats.
+
+Voir [ROADMAP.md](ROADMAP.md) pour le plan complet.
+
+## Prérequis
+
+- Python 3.11+
+- Accès réseau (yfinance)
+
+## Installation
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+## Usage rapide
+
+```python
+from ivsurface.data import fetch_underlying, fetch_risk_free_rate, fetch_options_chain
+
+underlying = fetch_underlying("SPY")
+rate = fetch_risk_free_rate()
+chain = fetch_options_chain("SPY", max_expiries=3)
+
+print(underlying)
+print(f"Risk-free rate: {rate['rate']:.2%}")
+print(chain.head())
+```
+
+Script de validation :
+
+```bash
+python scripts/fetch_spy.py
+```
+
+## Tests
+
+```bash
+pytest                          # tous les tests
+pytest -m integration           # tests réseau (yfinance)
+pytest -m "not integration"     # tests locaux uniquement
+```
+
+## Lint
+
+```bash
+ruff check src tests
+ruff format src tests
+```
+
+## Structure
+
+```
+src/ivsurface/
+├── data/       # fetch & nettoyage
+├── pricing/    # Black-Scholes, Greeks, IV
+├── surface/    # grille & interpolation
+├── models/     # SVI, SSVI
+└── viz/        # Plotly & Streamlit
+```
+
+## Données
+
+- **Sous-jacent & options** : [yfinance](https://pypi.org/project/yfinance/) (SPY par défaut)
+- **Taux sans risque** : proxy `^IRX` (Treasury 13 semaines)
+
+Les chaînes téléchargées sont mises en cache dans `data/cache/`.

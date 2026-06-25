@@ -11,10 +11,12 @@ from ivsurface.models.heston import (
     fit_metrics_heston,
     heston_characteristic_function,
     heston_implied_vol_slice,
+    heston_option_price,
     heston_put_price,
     is_valid_heston,
     validation_errors,
 )
+from ivsurface.models.svi import CalibrationError
 from ivsurface.pricing.black_scholes import call_price
 
 
@@ -37,6 +39,46 @@ def test_put_call_parity() -> None:
     lhs = calls - puts
     rhs = S * np.exp(-q * T) - strikes * np.exp(-r * T)
     assert lhs == pytest.approx(rhs, rel=1e-6, abs=1e-6)
+
+
+def test_call_price_at_least_intrinsic() -> None:
+    params = _default_params()
+    S, T, r, q = 735.0, 28 / 365, 0.05, 0.01
+    for K in (500.0, 650.0, 735.0, 820.0):
+        price = heston_option_price(S, K, T, r, q, params, "call")
+        intrinsic = max(S * np.exp(-q * T) - K * np.exp(-r * T), 0.0)
+        assert price >= intrinsic - 1e-6
+
+
+def test_put_price_nonnegative() -> None:
+    params = _default_params()
+    S, T, r, q = 735.0, 28 / 365, 0.05, 0.01
+    forward = S * np.exp((r - q) * T)
+    for k in np.linspace(-0.4, -0.05, 8):
+        K = forward * np.exp(k)
+        price = heston_option_price(S, K, T, r, q, params, "put")
+        assert price >= 0.0
+
+
+def test_implied_vol_left_wing_finite() -> None:
+    params = _default_params()
+    S, T, r, q, forward = 735.0, 28 / 365, 0.05, 0.01, 735.0 * np.exp(0.04 * 28 / 365)
+    k = np.linspace(-0.25, -0.05, 9)
+    iv = heston_implied_vol_slice(k, T, forward, r, q, params, S)
+    assert np.all(np.isfinite(iv))
+    assert np.all(iv > 0.01)
+
+
+def test_smile_skew_direction() -> None:
+    params = HestonParameters(v0=0.04, kappa=1.5, theta=0.04, sigma_v=0.5, rho=-0.85)
+    S, T, r, q, forward = 735.0, 0.5, 0.05, 0.01, 735.0 * np.exp(0.04 * 0.5)
+    k = np.linspace(-0.3, 0.3, 13)
+    iv = heston_implied_vol_slice(k, T, forward, r, q, params, S)
+    valid = np.isfinite(iv)
+    assert valid.sum() >= 8
+    left = iv[(k < -0.08) & valid].mean()
+    right = iv[(k > 0.08) & valid].mean()
+    assert left > right
 
 
 def test_heston_reduces_to_bs_limit() -> None:
@@ -65,10 +107,10 @@ def test_implied_vol_slice_shape() -> None:
 
 
 def test_known_call_price_reference() -> None:
-    """Regression against a fixed Carr-Madan price for standard parameters."""
+    """Regression against combined FFT/quadrature call pricing."""
     params = _default_params()
     price = float(carr_madan_call_price(100.0, 100.0, 1.0, 0.05, 0.01, params))
-    assert price == pytest.approx(8.921160787829573, rel=1e-6)
+    assert price == pytest.approx(9.714552525275488, rel=1e-6)
 
 
 def _synthetic_calibration_df(
@@ -87,14 +129,15 @@ def _synthetic_calibration_df(
         exp = expiry + pd.Timedelta(days=int((t_years - 0.5) * 365))
         for k in np.linspace(-0.25, 0.25, 8):
             strike = forward * np.exp(k)
-            mid = float(carr_madan_call_price(S, strike, t_years, r, q, params))
+            option_type = "call" if strike >= forward else "put"
+            mid = float(heston_option_price(S, strike, t_years, r, q, params, option_type))
             if noise > 0:
                 mid = max(mid + rng.normal(0, noise), 0.01)
             iv = 0.2
             row = {
                 "expiry": exp,
                 "t_years": t_years,
-                "option_type": "call",
+                "option_type": option_type,
                 "strike": float(strike),
                 "log_moneyness": float(k),
                 "iv": iv,
@@ -117,15 +160,26 @@ def _synthetic_calibration_df(
 def test_calibrate_recovers_synthetic() -> None:
     true_params = _default_params()
     grid, df = _synthetic_calibration_df(true_params, noise=0.02, seed=1)
-    fitted = calibrate_heston(grid, df, max_expiries=2)
+    fitted = calibrate_heston(grid, df, max_expiries=2, min_t_years=1 / 365)
     assert is_valid_heston(fitted)
     assert fitted.v0 == pytest.approx(true_params.v0, rel=0.5, abs=0.05)
     assert fitted.rho == pytest.approx(true_params.rho, rel=0.5, abs=0.3)
 
 
+def test_min_t_years_requires_longer_expiries() -> None:
+    params = _default_params()
+    grid, df = _synthetic_calibration_df(params)
+    grid_short = grid.copy()
+    grid_short["t_years"] = 3 / 365
+    df_short = df.copy()
+    df_short["t_years"] = 3 / 365
+    with pytest.raises(CalibrationError, match="Need at least 2 expiries"):
+        calibrate_heston(grid_short, df_short, max_expiries=2, min_t_years=7 / 365)
+
+
 def test_fit_metrics_heston() -> None:
     params = _default_params()
     grid, df = _synthetic_calibration_df(params, noise=0.0)
-    metrics = fit_metrics_heston(grid, df, params, max_expiries=2)
+    metrics = fit_metrics_heston(grid, df, params, max_expiries=2, min_t_years=1 / 365)
     assert not metrics.empty
     assert (metrics["rmse_iv"] >= 0).all()

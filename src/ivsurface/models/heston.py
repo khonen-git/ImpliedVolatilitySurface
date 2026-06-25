@@ -17,6 +17,11 @@ PENALTY_WEIGHT = 1e4
 DEFAULT_FFT_N = 4096
 DEFAULT_FFT_ALPHA = 1.5
 DEFAULT_FFT_ETA = 0.25
+DEFAULT_MIN_T_YEARS = 7 / 365
+DEFAULT_QUAD_UMAX = 250.0
+DEFAULT_QUAD_N = 10000
+MIN_RELIABLE_IV_PRICE = 1e-4
+HESTON_MODULE_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -124,6 +129,103 @@ def _carr_madan_fft_grid(
     return log_strikes, np.maximum(call_prices, 0.0)
 
 
+def carr_madan_call_single(
+    S: float,
+    K: float,
+    T: float,
+    r: float,
+    q: float,
+    params: HestonParameters,
+    *,
+    alpha: float = DEFAULT_FFT_ALPHA,
+    umax: float = DEFAULT_QUAD_UMAX,
+    n: int = DEFAULT_QUAD_N,
+) -> float:
+    """Price one European call via direct Carr-Madan integration (robust on OTM wings)."""
+    if T <= 0:
+        msg = "T must be positive"
+        raise ValueError(msg)
+
+    log_k = np.log(K)
+    u = np.linspace(1e-6, umax, n)
+    du = u[1] - u[0]
+    cf = heston_characteristic_function(u - (alpha + 1) * 1j, T, params, r, q, S)
+    numer = np.exp(-r * T) * cf
+    denom = alpha**2 + alpha - u**2 + 1j * (2 * alpha + 1) * u
+    psi = numer / denom
+    integrand = np.real(np.exp(-1j * u * log_k) * psi)
+    integral = du * (integrand[0] / 2 + integrand[1:-1].sum() + integrand[-1] / 2)
+    return max(float(np.exp(-alpha * log_k) / np.pi * integral), 0.0)
+
+
+def _european_call_intrinsic(S: float, K: float, T: float, r: float, q: float) -> float:
+    return max(S * np.exp(-q * T) - K * np.exp(-r * T), 0.0)
+
+
+def _european_put_intrinsic(S: float, K: float, T: float, r: float, q: float) -> float:
+    return max(K * np.exp(-r * T) - S * np.exp(-q * T), 0.0)
+
+
+def _heston_call_price(
+    S: float,
+    K: float,
+    T: float,
+    r: float,
+    q: float,
+    params: HestonParameters,
+) -> float:
+    """Price a call using FFT, quadrature, and the intrinsic lower bound."""
+    intrinsic = _european_call_intrinsic(S, K, T, r, q)
+    fft_price = _carr_madan_call_price_fft(S, K, T, r, q, params)
+    quad_price = carr_madan_call_single(S, K, T, r, q, params)
+    return max(fft_price, quad_price, intrinsic)
+
+
+def _heston_put_price(
+    S: float,
+    K: float,
+    T: float,
+    r: float,
+    q: float,
+    params: HestonParameters,
+) -> float:
+    """Price a put via put-call parity with non-negative projection."""
+    call = _heston_call_price(S, K, T, r, q, params)
+    parity = call - S * np.exp(-q * T) + K * np.exp(-r * T)
+    return max(parity, _european_put_intrinsic(S, K, T, r, q))
+
+
+def _carr_madan_call_price_fft(
+    S: float,
+    K: float,
+    T: float,
+    r: float,
+    q: float,
+    params: HestonParameters,
+    *,
+    N: int = DEFAULT_FFT_N,
+    alpha: float = DEFAULT_FFT_ALPHA,
+    eta: float = DEFAULT_FFT_ETA,
+) -> float:
+    """Price one call via FFT grid interpolation."""
+    log_strikes, calls = _carr_madan_fft_grid(
+        S, T, r, q, params, N=N, alpha=alpha, eta=eta
+    )
+    positive = calls > 0
+    if positive.sum() >= 2:
+        valid_log_k = log_strikes[positive]
+        valid_calls = calls[positive]
+        interpolator = interp1d(
+            valid_log_k,
+            valid_calls,
+            kind="linear",
+            bounds_error=False,
+            fill_value=(valid_calls[0], valid_calls[-1]),
+        )
+        return max(float(interpolator(np.log(K))), 0.0)
+    return 0.0
+
+
 def carr_madan_call_price(
     S: float | np.ndarray,
     K: float | np.ndarray,
@@ -150,24 +252,14 @@ def carr_madan_call_price(
 
     prices = np.empty(flat.shape[0], dtype=float)
     for idx, (s_val, k_val, t_val, r_val, q_val) in enumerate(flat):
-        log_strikes, calls = _carr_madan_fft_grid(
+        prices[idx] = _heston_call_price(
             float(s_val),
+            float(k_val),
             float(t_val),
             float(r_val),
             float(q_val),
             params,
-            N=N,
-            alpha=alpha,
-            eta=eta,
         )
-        interpolator = interp1d(
-            log_strikes,
-            calls,
-            kind="linear",
-            bounds_error=False,
-            fill_value=(calls[0], calls[-1]),
-        )
-        prices[idx] = float(interpolator(np.log(k_val)))
 
     result = prices.reshape(S_b.shape)
     if np.isscalar(S) and np.isscalar(K) and np.isscalar(T):
@@ -207,9 +299,14 @@ def heston_option_price(
     **kwargs: object,
 ) -> float:
     """Price a European call or put under Heston."""
+    del kwargs
     if option_type == "call":
-        return float(carr_madan_call_price(S, K, T, r, q, params, **kwargs))  # type: ignore[arg-type]
-    return float(heston_put_price(S, K, T, r, q, params, **kwargs))  # type: ignore[arg-type]
+        return _heston_call_price(S, K, T, r, q, params)
+    return _heston_put_price(S, K, T, r, q, params)
+
+
+def _otm_option_type(strike: float, forward: float) -> OptionType:
+    return "call" if strike >= forward else "put"
 
 
 def heston_implied_vol_slice(
@@ -221,16 +318,20 @@ def heston_implied_vol_slice(
     params: HestonParameters,
     S: float,
 ) -> np.ndarray:
-    """Return Heston implied volatilities for a log-moneyness slice."""
+    """Return Heston implied volatilities using OTM options (puts for k<0, calls for k>0)."""
     k_arr = np.asarray(log_moneyness, dtype=float)
     strikes = forward * np.exp(k_arr)
     ivs = np.empty_like(k_arr)
     for idx, strike in enumerate(strikes):
+        option_type = _otm_option_type(float(strike), forward)
         try:
-            price = float(
-                carr_madan_call_price(S, float(strike), t_years, r, q, params)
+            price = heston_option_price(S, float(strike), t_years, r, q, params, option_type)
+            if price < MIN_RELIABLE_IV_PRICE:
+                ivs[idx] = np.nan
+                continue
+            ivs[idx] = implied_volatility(
+                price, S, float(strike), t_years, r, option_type, q
             )
-            ivs[idx] = implied_volatility(price, S, float(strike), t_years, r, "call", q)
         except (ImpliedVolError, ValueError):
             ivs[idx] = np.nan
     return ivs
@@ -242,6 +343,7 @@ def _prepare_calibration_data(
     *,
     max_expiries: int,
     max_quotes: int | None = 120,
+    min_t_years: float = DEFAULT_MIN_T_YEARS,
 ) -> pd.DataFrame:
     required_grid = {"expiry", "strike", "option_type", "t_years", "log_moneyness", "iv"}
     required_df = {
@@ -262,8 +364,19 @@ def _prepare_calibration_data(
         msg = f"Missing df columns: {sorted(missing)}"
         raise ValueError(msg)
 
-    expiry_counts = grid.groupby("expiry").size().sort_values(ascending=False)
-    selected = expiry_counts.head(max_expiries).index
+    expiry_meta = (
+        grid.groupby("expiry")
+        .agg(n=("iv", "count"), t_years=("t_years", "first"))
+        .sort_values("t_years", ascending=False)
+    )
+    eligible = expiry_meta[expiry_meta["t_years"] >= min_t_years]
+    if len(eligible) < 2:
+        msg = (
+            f"Need at least 2 expiries with T >= {min_t_years:.4f} years for Heston calibration. "
+            "Use prepare_options_chain(..., max_expiries=12) to fetch longer maturities."
+        )
+        raise CalibrationError(msg)
+    selected = eligible.head(max_expiries).index
     subset = grid[grid["expiry"].isin(selected)].copy()
 
     merge_cols = ["expiry", "strike", "option_type"]
@@ -278,11 +391,14 @@ def _prepare_calibration_data(
         raise CalibrationError(msg)
 
     if max_quotes is not None and len(merged) > max_quotes:
-        per_expiry = max(max_quotes // max_expiries, 5)
-        parts = [
-            group.sample(n=min(len(group), per_expiry), random_state=0)
-            for _, group in merged.groupby("expiry")
-        ]
+        per_expiry = max(max_quotes // max(len(selected), 1), 8)
+        parts = []
+        for _, group in merged.groupby("expiry"):
+            n_sample = min(len(group), per_expiry)
+            parts.append(
+                group.sort_values("log_moneyness")
+                .iloc[np.linspace(0, len(group) - 1, n_sample, dtype=int)]
+            )
         merged = pd.concat(parts, ignore_index=True)
     return merged.reset_index(drop=True)
 
@@ -297,6 +413,8 @@ def _quote_weights(cal_df: pd.DataFrame) -> np.ndarray:
     spread = np.where(np.isfinite(spread) & (spread > 1e-4), spread, fallback)
     spread = np.clip(spread, 1e-4, None)
     weights = 1.0 / spread
+    atm_boost = np.exp(-4.0 * np.abs(cal_df["log_moneyness"].to_numpy(dtype=float)))
+    weights *= atm_boost
     return weights / np.mean(weights)
 
 
@@ -308,16 +426,33 @@ def _interpolated_call_prices(
     strikes: np.ndarray,
     params: HestonParameters,
 ) -> np.ndarray:
-    """Price calls for many strikes with one Carr-Madan FFT."""
+    """Price calls for many strikes with one FFT and selective quadrature fallback."""
     log_strikes, calls = _carr_madan_fft_grid(S, T, r, q, params)
-    interpolator = interp1d(
-        log_strikes,
-        calls,
-        kind="linear",
-        bounds_error=False,
-        fill_value=(calls[0], calls[-1]),
-    )
-    return interpolator(np.log(strikes))
+    positive = calls > 0
+    if positive.sum() >= 2:
+        valid_log_k = log_strikes[positive]
+        valid_calls = calls[positive]
+        interpolator = interp1d(
+            valid_log_k,
+            valid_calls,
+            kind="linear",
+            bounds_error=False,
+            fill_value=(valid_calls[0], valid_calls[-1]),
+        )
+        fft_prices = interpolator(np.log(strikes))
+    else:
+        fft_prices = np.zeros_like(strikes, dtype=float)
+
+    prices = np.empty_like(strikes, dtype=float)
+    for idx, strike in enumerate(strikes):
+        intrinsic = _european_call_intrinsic(S, float(strike), T, r, q)
+        fft_price = float(fft_prices[idx])
+        if fft_price >= max(intrinsic, MIN_RELIABLE_IV_PRICE):
+            prices[idx] = max(fft_price, intrinsic)
+        else:
+            quad_price = carr_madan_call_single(S, float(strike), T, r, q, params)
+            prices[idx] = max(fft_price, quad_price, intrinsic)
+    return prices
 
 
 def _interpolated_option_prices(
@@ -405,6 +540,7 @@ def calibrate_heston(
     *,
     max_expiries: int = 4,
     max_quotes: int | None = 120,
+    min_t_years: float = DEFAULT_MIN_T_YEARS,
     weights: np.ndarray | None = None,
 ) -> HestonParameters:
     """Calibrate Heston parameters globally across selected expiries."""
@@ -413,6 +549,7 @@ def calibrate_heston(
         df,
         max_expiries=max_expiries,
         max_quotes=max_quotes,
+        min_t_years=min_t_years,
     )
     if weights is None:
         w = _quote_weights(cal_df)
@@ -432,11 +569,11 @@ def calibrate_heston(
     ]
 
     bounds = [
-        (1e-6, 2.0),
-        (1e-6, 10.0),
-        (1e-6, 2.0),
-        (1e-6, 2.0),
-        (-0.999, 0.999),
+        (1e-4, 0.25),
+        (0.5, 5.0),
+        (1e-4, 0.25),
+        (0.05, 1.0),
+        (-0.95, 0.5),
     ]
 
     best_result = None
@@ -486,6 +623,7 @@ def fit_metrics_heston(
     params: HestonParameters,
     *,
     max_expiries: int | None = None,
+    min_t_years: float = DEFAULT_MIN_T_YEARS,
 ) -> pd.DataFrame:
     """Compute Heston IV fit metrics by expiry."""
     cal_df = grid.merge(
@@ -504,8 +642,15 @@ def fit_metrics_heston(
         how="inner",
     )
     if max_expiries is not None:
-        expiry_counts = cal_df.groupby("expiry").size().sort_values(ascending=False)
-        selected = expiry_counts.head(max_expiries).index
+        expiry_meta = (
+            cal_df.groupby("expiry")
+            .agg(t_years=("t_years", "first"))
+            .sort_values("t_years", ascending=False)
+        )
+        eligible = expiry_meta[expiry_meta["t_years"] >= min_t_years]
+        if len(eligible) < 2:
+            eligible = expiry_meta
+        selected = eligible.head(max_expiries).index
         cal_df = cal_df[cal_df["expiry"].isin(selected)]
 
     rows: list[dict[str, object]] = []

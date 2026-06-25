@@ -71,7 +71,7 @@ src/ivsurface/
 ├── data/       # fetch & nettoyage
 ├── pricing/    # Black-Scholes, Greeks, IV
 ├── surface/    # grille & interpolation
-├── models/     # SVI, SSVI
+├── models/     # SVI, Heston
 └── viz/        # Plotly & Streamlit
 ```
 
@@ -81,3 +81,12 @@ src/ivsurface/
 - **Taux sans risque** : proxy `^IRX` (Treasury 13 semaines)
 
 Les chaînes téléchargées sont mises en cache dans `data/cache/`.
+
+## Notebooks
+
+| Notebook | Contenu |
+|----------|---------|
+| `01_black_scholes.ipynb` | Pricing BS, Greeks, inversion IV |
+| `02_iv_surface.ipynb` | Surface IV, interpolation 2D |
+| `03_svi_calibration.ipynb` | Calibration Raw SVI par maturité |
+| `04_heston.ipynb` | Heston Carr-Madan, comparaison SVI vs marché |

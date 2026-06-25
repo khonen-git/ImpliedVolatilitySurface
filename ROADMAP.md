@@ -184,12 +184,12 @@ où `k = ln(K/F)` et `w = σ_IV² · T`.
 
 ### Phase 6 — Bonus : Heston
 **Durée estimée** : 3–5 jours (optionnel)  
-**Statut** : 🔲 Optionnel
+**Statut** : ✅ Terminé
 
-- [ ] Pricing via transformée de Fourier (Carr-Madan ou QuantLib)
-- [ ] Calibration sur quelques maturités
-- [ ] Comparer smile Heston vs SVI vs marché
-- [ ] Documenter les difficultés (stabilité numérique, contraintes de paramètres)
+- [x] Pricing via transformée de Fourier (Carr-Madan ou QuantLib)
+- [x] Calibration sur quelques maturités
+- [x] Comparer smile Heston vs SVI vs marché
+- [x] Documenter les difficultés (stabilité numérique, contraintes de paramètres)
 
 **Livrable** : module `models/heston.py`, comparaison dans le notebook ou l'app.
 

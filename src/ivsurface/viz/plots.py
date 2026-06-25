@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from ivsurface.models.heston import HestonParameters, heston_implied_vol_slice
 from ivsurface.models.svi import SVIParameters, svi_slice_predictions
 from ivsurface.surface.interpolator import IVSurfaceInterpolator
 from ivsurface.surface.smile import atm_iv_by_expiry, constant_vol_curve
@@ -212,6 +213,68 @@ def plot_svi_fit_errors(metrics_df: pd.DataFrame) -> go.Figure:
         title="SVI fit RMSE by expiry",
         xaxis_title="expiry",
         yaxis_title="RMSE IV",
+        margin={"l": 40, "r": 20, "b": 40, "t": 60},
+    )
+    return fig
+
+
+def plot_smile_comparison(
+    grid: pd.DataFrame,
+    expiry: pd.Timestamp,
+    svi_params: SVIParameters,
+    heston_params: HestonParameters,
+    *,
+    S: float,
+    r: float,
+    q: float,
+    forward: float,
+    n_points: int = 100,
+) -> go.Figure:
+    """Plot market IV smile with SVI and Heston overlays for one expiry."""
+    subset = grid[grid["expiry"] == expiry].sort_values("log_moneyness")
+    if subset.empty:
+        msg = f"No data for expiry {expiry}"
+        raise ValueError(msg)
+
+    k_min = float(subset["log_moneyness"].min()) - 0.05
+    k_max = float(subset["log_moneyness"].max()) + 0.05
+    k_grid = np.linspace(k_min, k_max, n_points)
+    t_years = float(subset["t_years"].iloc[0])
+    iv_svi = svi_slice_predictions(k_grid, svi_params)
+    iv_heston = heston_implied_vol_slice(k_grid, t_years, forward, r, q, heston_params, S)
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=subset["log_moneyness"],
+            y=subset["iv"],
+            mode="markers",
+            name="market IV",
+            marker={"size": 7},
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=k_grid,
+            y=iv_svi,
+            mode="lines",
+            name="SVI fit",
+            line={"width": 2},
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=k_grid,
+            y=iv_heston,
+            mode="lines",
+            name="Heston fit",
+            line={"width": 2, "dash": "dash"},
+        )
+    )
+    fig.update_layout(
+        title=f"Market vs SVI vs Heston — expiry {expiry.date()}",
+        xaxis_title="log_moneyness",
+        yaxis_title="IV",
         margin={"l": 40, "r": 20, "b": 40, "t": 60},
     )
     return fig

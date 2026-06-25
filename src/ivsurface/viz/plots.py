@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from ivsurface.models.svi import SVIParameters, svi_slice_predictions
 from ivsurface.surface.interpolator import IVSurfaceInterpolator
 from ivsurface.surface.smile import atm_iv_by_expiry, constant_vol_curve
 
@@ -144,6 +145,73 @@ def plot_iv_vs_interpolated(error_df: pd.DataFrame) -> go.Figure:
         title="Market IV vs interpolated IV",
         xaxis_title="IV market",
         yaxis_title="IV interpolated",
+        margin={"l": 40, "r": 20, "b": 40, "t": 60},
+    )
+    return fig
+
+
+def plot_svi_smile(
+    grid: pd.DataFrame,
+    expiry: pd.Timestamp,
+    params: SVIParameters,
+    *,
+    n_points: int = 100,
+) -> go.Figure:
+    """Plot market IV smile with SVI fit overlay for one expiry."""
+    subset = grid[grid["expiry"] == expiry].sort_values("log_moneyness")
+    if subset.empty:
+        msg = f"No data for expiry {expiry}"
+        raise ValueError(msg)
+
+    k_min = float(subset["log_moneyness"].min()) - 0.05
+    k_max = float(subset["log_moneyness"].max()) + 0.05
+    k_grid = np.linspace(k_min, k_max, n_points)
+    iv_svi = svi_slice_predictions(k_grid, params)
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=subset["log_moneyness"],
+            y=subset["iv"],
+            mode="markers",
+            name="market IV",
+            marker={"size": 7},
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=k_grid,
+            y=iv_svi,
+            mode="lines",
+            name="SVI fit",
+            line={"width": 2},
+        )
+    )
+    fig.update_layout(
+        title=f"SVI fit — expiry {expiry.date()}",
+        xaxis_title="log_moneyness",
+        yaxis_title="IV",
+        margin={"l": 40, "r": 20, "b": 40, "t": 60},
+    )
+    return fig
+
+
+def plot_svi_fit_errors(metrics_df: pd.DataFrame) -> go.Figure:
+    """Plot RMSE IV by expiry for SVI calibration."""
+    labels = metrics_df["expiry"].astype(str)
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=labels,
+                y=metrics_df["rmse_iv"],
+                name="RMSE IV",
+            )
+        ]
+    )
+    fig.update_layout(
+        title="SVI fit RMSE by expiry",
+        xaxis_title="expiry",
+        yaxis_title="RMSE IV",
         margin={"l": 40, "r": 20, "b": 40, "t": 60},
     )
     return fig

@@ -143,7 +143,7 @@ risk_free_rate, dividend_yield
 
 ### Phase 4 — Calibration SVI
 **Durée estimée** : 2–3 jours  
-**Statut** : 🔲 À faire
+**Statut** : ✅ Terminé
 
 **Modèle Raw SVI** (Gatheral) :
 
@@ -153,10 +153,10 @@ w(k) = a + b · (ρ(k − m) + √((k − m)² + σ²))
 
 où `k = ln(K/F)` et `w = σ_IV² · T`.
 
-- [ ] Fit par expiry avec `scipy.optimize.minimize` (L-BFGS-B)
-- [ ] Contraintes no-arbitrage butterfly : `b(1 + |ρ|) < 4`
-- [ ] Visualiser market IV vs SVI fit par maturité
-- [ ] Mesurer l'erreur de fit (RMSE, max error)
+- [x] Fit par expiry avec `scipy.optimize.minimize` (L-BFGS-B)
+- [x] Contraintes no-arbitrage butterfly : `b(1 + |ρ|) < 4`
+- [x] Visualiser market IV vs SVI fit par maturité
+- [x] Mesurer l'erreur de fit (RMSE, max error)
 
 **Extension (phase 4b)**
 - [ ] SSVI pour une surface globale cohérente (contraintes calendar arbitrage)

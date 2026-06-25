@@ -14,6 +14,40 @@ def _as_array(value: float | np.ndarray) -> np.ndarray:
     return np.asarray(value, dtype=float)
 
 
+def _broadcast_inputs(
+    S: float | np.ndarray,
+    K: float | np.ndarray,
+    T: float | np.ndarray,
+    r: float | np.ndarray,
+    sigma: float | np.ndarray,
+    q: float | np.ndarray = 0.0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Broadcast all pricing inputs to a common shape."""
+    return np.broadcast_arrays(
+        _as_array(S),
+        _as_array(K),
+        _as_array(T),
+        _as_array(r),
+        _as_array(sigma),
+        _as_array(q),
+    )
+
+
+def _validate_pricing_inputs(
+    S: np.ndarray, K: np.ndarray, T: np.ndarray, sigma: np.ndarray
+) -> None:
+    for name, arr in (("S", S), ("K", K)):
+        if np.any(arr <= 0):
+            msg = f"{name} must be strictly positive"
+            raise ValueError(msg)
+    if np.any(T < 0):
+        msg = "T must be non-negative"
+        raise ValueError(msg)
+    if np.any(sigma < 0):
+        msg = "sigma must be non-negative"
+        raise ValueError(msg)
+
+
 def _validate_inputs(
     S: float | np.ndarray, K: float | np.ndarray, T: float | np.ndarray, sigma: float | np.ndarray
 ) -> None:
@@ -93,29 +127,14 @@ def call_price(
     q: float | np.ndarray = 0.0,
 ) -> np.ndarray:
     """Price a European call under Black-Scholes-Merton."""
-    S_arr = _as_array(S)
-    K_arr = _as_array(K)
-    T_arr = _as_array(T)
-    r_arr = _as_array(r)
-    sigma_arr = _as_array(sigma)
-    q_arr = _as_array(q)
+    S_arr, K_arr, T_arr, r_arr, sigma_arr, q_arr = _broadcast_inputs(S, K, T, r, sigma, q)
+    _validate_pricing_inputs(S_arr, K_arr, T_arr, sigma_arr)
 
-    result = np.empty_like(S_arr, dtype=float)
+    intrinsic = _intrinsic_call(S_arr, K_arr)
+    forward_val = _forward_discounted_call(S_arr, K_arr, T_arr, r_arr, q_arr)
 
-    zero_t = T_arr == 0
-    zero_sigma = (~zero_t) & (sigma_arr == 0)
-    regular = (~zero_t) & (~zero_sigma)
-
-    if np.any(zero_t):
-        result[zero_t] = _intrinsic_call(S_arr[zero_t], K_arr[zero_t])
-    if np.any(zero_sigma):
-        result[zero_sigma] = _forward_discounted_call(
-            S_arr[zero_sigma],
-            K_arr[zero_sigma],
-            T_arr[zero_sigma],
-            r_arr[zero_sigma],
-            q_arr[zero_sigma],
-        )
+    bs_price = np.empty_like(S_arr, dtype=float)
+    regular = (T_arr > 0) & (sigma_arr > 0)
     if np.any(regular):
         d1, d2 = d1_d2(
             S_arr[regular],
@@ -125,11 +144,11 @@ def call_price(
             sigma_arr[regular],
             q_arr[regular],
         )
-        result[regular] = S_arr[regular] * np.exp(-q_arr[regular] * T_arr[regular]) * norm.cdf(
+        bs_price[regular] = S_arr[regular] * np.exp(-q_arr[regular] * T_arr[regular]) * norm.cdf(
             d1
         ) - K_arr[regular] * np.exp(-r_arr[regular] * T_arr[regular]) * norm.cdf(d2)
 
-    return result
+    return np.where(T_arr == 0, intrinsic, np.where(sigma_arr == 0, forward_val, bs_price))
 
 
 def put_price(
@@ -141,29 +160,14 @@ def put_price(
     q: float | np.ndarray = 0.0,
 ) -> np.ndarray:
     """Price a European put under Black-Scholes-Merton."""
-    S_arr = _as_array(S)
-    K_arr = _as_array(K)
-    T_arr = _as_array(T)
-    r_arr = _as_array(r)
-    sigma_arr = _as_array(sigma)
-    q_arr = _as_array(q)
+    S_arr, K_arr, T_arr, r_arr, sigma_arr, q_arr = _broadcast_inputs(S, K, T, r, sigma, q)
+    _validate_pricing_inputs(S_arr, K_arr, T_arr, sigma_arr)
 
-    result = np.empty_like(S_arr, dtype=float)
+    intrinsic = _intrinsic_put(S_arr, K_arr)
+    forward_val = _forward_discounted_put(S_arr, K_arr, T_arr, r_arr, q_arr)
 
-    zero_t = T_arr == 0
-    zero_sigma = (~zero_t) & (sigma_arr == 0)
-    regular = (~zero_t) & (~zero_sigma)
-
-    if np.any(zero_t):
-        result[zero_t] = _intrinsic_put(S_arr[zero_t], K_arr[zero_t])
-    if np.any(zero_sigma):
-        result[zero_sigma] = _forward_discounted_put(
-            S_arr[zero_sigma],
-            K_arr[zero_sigma],
-            T_arr[zero_sigma],
-            r_arr[zero_sigma],
-            q_arr[zero_sigma],
-        )
+    bs_price = np.empty_like(S_arr, dtype=float)
+    regular = (T_arr > 0) & (sigma_arr > 0)
     if np.any(regular):
         d1, d2 = d1_d2(
             S_arr[regular],
@@ -173,11 +177,11 @@ def put_price(
             sigma_arr[regular],
             q_arr[regular],
         )
-        result[regular] = K_arr[regular] * np.exp(-r_arr[regular] * T_arr[regular]) * norm.cdf(
+        bs_price[regular] = K_arr[regular] * np.exp(-r_arr[regular] * T_arr[regular]) * norm.cdf(
             -d2
         ) - S_arr[regular] * np.exp(-q_arr[regular] * T_arr[regular]) * norm.cdf(-d1)
 
-    return result
+    return np.where(T_arr == 0, intrinsic, np.where(sigma_arr == 0, forward_val, bs_price))
 
 
 def price(

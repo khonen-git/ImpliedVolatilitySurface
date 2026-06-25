@@ -118,6 +118,21 @@ def test_vectorized() -> None:
     np.testing.assert_allclose(call_gamma, put_gamma)
 
 
+def test_scalar_spot_vector_strikes() -> None:
+    """Notebook use case: fixed spot, price a range of strikes."""
+    S, T, r, sigma, q = 100.0, 0.5, 0.05, 0.20, 0.02
+    strikes = np.linspace(70, 130, 80)
+
+    calls = call_price(S, strikes, T, r, sigma, q)
+    puts = put_price(S, strikes, T, r, sigma, q)
+
+    assert calls.shape == strikes.shape
+    assert puts.shape == strikes.shape
+    assert np.all(calls >= 0)
+    assert np.all(puts >= 0)
+    assert float(calls[strikes <= S][-1]) > float(calls[strikes > S][0])
+
+
 def test_invalid_inputs_raise() -> None:
     with pytest.raises(ValueError):
         call_price(-1.0, 100.0, 0.5, 0.05, 0.2)

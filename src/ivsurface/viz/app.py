@@ -127,19 +127,24 @@ def _tab_smile(result: PipelineResult) -> None:
     expiry = expiry_labels[selected_label]
 
     show_flat = st.checkbox("Afficher volatilité constante (ATM)", value=False)
-    col1, col2 = st.columns(2 if show_flat else 1)
 
-    with col1:
-        st.plotly_chart(
-            plot_svi_smile(result.grid, expiry, result.calibrations[expiry]),
-            use_container_width=True,
-        )
     if show_flat:
+        col1, col2 = st.columns(2)
+        with col1:
+            st.plotly_chart(
+                plot_svi_smile(result.grid, expiry, result.calibrations[expiry]),
+                use_container_width=True,
+            )
         with col2:
             st.plotly_chart(
                 plot_smile(result.grid, expiry, show_constant_vol=True),
                 use_container_width=True,
             )
+    else:
+        st.plotly_chart(
+            plot_svi_smile(result.grid, expiry, result.calibrations[expiry]),
+            use_container_width=True,
+        )
 
 
 def _tab_surface(result: PipelineResult) -> None:

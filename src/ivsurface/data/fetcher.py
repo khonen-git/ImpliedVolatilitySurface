@@ -132,6 +132,11 @@ def save_options_chain(
     return path
 
 
+def load_options_chain(path: str | Path) -> pd.DataFrame:
+    """Load a cached options chain DataFrame from parquet."""
+    return pd.read_parquet(path)
+
+
 def _optional_float(value: object) -> float | None:
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return None

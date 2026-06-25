@@ -129,13 +129,13 @@ risk_free_rate, dividend_yield
 
 ### Phase 3 — Surface de volatilité implicite
 **Durée estimée** : 2 jours  
-**Statut** : 🔲 À faire
+**Statut** : ✅ Terminé
 
-- [ ] Inverser la vol implicite sur toute la chaîne nettoyée
-- [ ] Scatter 3D : `(T, log_moneyness, σ_IV)`
-- [ ] Smiles par maturité : visualiser le skew (montrer que BS à σ constant ne suffit pas)
-- [ ] Interpolation 2D (`RectBivariateSpline` ou `LinearNDInterpolator`)
-- [ ] Comparer IV marché vs surface interpolée sur quelques strikes
+- [x] Utiliser `iv_mid` calculée en Phase 2
+- [x] Scatter 3D : `(T, log_moneyness, σ_IV)`
+- [x] Smiles par maturité : visualiser le skew (montrer que BS à σ constant ne suffit pas)
+- [x] Interpolation 2D (`LinearNDInterpolator`)
+- [x] Comparer IV marché vs surface interpolée sur quelques strikes
 
 **Livrable** : module `surface/`, notebook `02_iv_surface.ipynb`, plots Plotly interactifs.
 

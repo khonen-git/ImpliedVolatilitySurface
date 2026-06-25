@@ -1,0 +1,149 @@
+"""Plotly visualizations for implied volatility surfaces."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+
+from ivsurface.surface.interpolator import IVSurfaceInterpolator
+from ivsurface.surface.smile import atm_iv_by_expiry, constant_vol_curve
+
+
+def plot_iv_scatter_3d(df: pd.DataFrame) -> go.Figure:
+    """Plot market IV points in (T, log_moneyness, iv) space."""
+    fig = go.Figure()
+    for option_type, group in df.groupby("option_type"):
+        fig.add_trace(
+            go.Scatter3d(
+                x=group["t_years"],
+                y=group["log_moneyness"],
+                z=group["iv"],
+                mode="markers",
+                name=option_type,
+                marker={"size": 3, "opacity": 0.8},
+            )
+        )
+    fig.update_layout(
+        title="Implied volatility scatter",
+        scene={
+            "xaxis_title": "T (years)",
+            "yaxis_title": "log_moneyness",
+            "zaxis_title": "IV",
+        },
+        margin={"l": 0, "r": 0, "b": 0, "t": 40},
+    )
+    return fig
+
+
+def plot_smile(
+    df: pd.DataFrame,
+    expiry: pd.Timestamp,
+    *,
+    show_constant_vol: bool = True,
+) -> go.Figure:
+    """Plot IV smile for a single expiry with optional flat vol reference."""
+    subset = df[df["expiry"] == expiry].sort_values("log_moneyness")
+    if subset.empty:
+        msg = f"No data for expiry {expiry}"
+        raise ValueError(msg)
+
+    fig = go.Figure()
+    for option_type, group in subset.groupby("option_type"):
+        fig.add_trace(
+            go.Scatter(
+                x=group["log_moneyness"],
+                y=group["iv"],
+                mode="markers+lines",
+                name=f"{option_type} market",
+            )
+        )
+
+    if show_constant_vol:
+        ref = constant_vol_curve(subset)
+        atm_iv = float(atm_iv_by_expiry(subset).iloc[0]["iv"])
+        fig.add_trace(
+            go.Scatter(
+                x=ref["log_moneyness"],
+                y=ref["iv"],
+                mode="lines",
+                name=f"constant vol ({atm_iv:.2%})",
+                line={"dash": "dash", "color": "gray"},
+            )
+        )
+
+    fig.update_layout(
+        title=f"IV smile — expiry {expiry.date()}",
+        xaxis_title="log_moneyness",
+        yaxis_title="IV",
+        margin={"l": 40, "r": 20, "b": 40, "t": 60},
+    )
+    return fig
+
+
+def plot_surface_3d(
+    interpolator: IVSurfaceInterpolator,
+    t_range: tuple[float, float],
+    k_range: tuple[float, float],
+    *,
+    n_t: int = 30,
+    n_k: int = 40,
+) -> go.Figure:
+    """Plot interpolated IV surface over a (T, k) grid."""
+    t_grid = np.linspace(t_range[0], t_range[1], n_t)
+    k_grid = np.linspace(k_range[0], k_range[1], n_k)
+    iv_grid = interpolator.evaluate_grid(t_grid, k_grid)
+
+    fig = go.Figure(
+        data=[
+            go.Surface(
+                x=t_grid,
+                y=k_grid,
+                z=iv_grid,
+                colorscale="Viridis",
+                colorbar={"title": "IV"},
+            )
+        ]
+    )
+    fig.update_layout(
+        title="Interpolated IV surface",
+        scene={
+            "xaxis_title": "T (years)",
+            "yaxis_title": "log_moneyness",
+            "zaxis_title": "IV",
+        },
+        margin={"l": 0, "r": 0, "b": 0, "t": 40},
+    )
+    return fig
+
+
+def plot_iv_vs_interpolated(error_df: pd.DataFrame) -> go.Figure:
+    """Plot market IV against interpolated IV."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=error_df["iv_market"],
+            y=error_df["iv_interp"],
+            mode="markers",
+            name="points",
+            marker={"size": 5, "opacity": 0.7},
+        )
+    )
+    min_iv = min(error_df["iv_market"].min(), error_df["iv_interp"].min())
+    max_iv = max(error_df["iv_market"].max(), error_df["iv_interp"].max())
+    fig.add_trace(
+        go.Scatter(
+            x=[min_iv, max_iv],
+            y=[min_iv, max_iv],
+            mode="lines",
+            name="y = x",
+            line={"dash": "dash", "color": "gray"},
+        )
+    )
+    fig.update_layout(
+        title="Market IV vs interpolated IV",
+        xaxis_title="IV market",
+        yaxis_title="IV interpolated",
+        margin={"l": 40, "r": 20, "b": 40, "t": 60},
+    )
+    return fig

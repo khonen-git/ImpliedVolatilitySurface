@@ -74,18 +74,40 @@ def _sidebar() -> tuple[str, int, str, str | None, bool]:
     return ticker, max_expiries, source, cache_path, refresh
 
 
+def _stat_float(
+    stats: dict[str, object],
+    key: str,
+    *,
+    nested_key: str | None = None,
+) -> float | None:
+    """Extract a numeric stat from flat or nested pipeline metadata."""
+    value = stats.get(key)
+    if isinstance(value, dict) and nested_key is not None:
+        value = value.get(nested_key)
+    if value is None:
+        return None
+    return float(value)  # type: ignore[arg-type]
+
+
 def _render_metadata(stats: dict[str, object]) -> None:
     st.sidebar.subheader("Marché")
-    if "spot" in stats:
-        st.sidebar.metric("Spot", f"{float(stats['spot']):.2f}")
-    elif "underlying" in stats and isinstance(stats["underlying"], dict):
-        st.sidebar.metric("Spot", f"{float(stats['underlying']['spot']):.2f}")
-    if "risk_free_rate" in stats:
-        st.sidebar.metric("Taux sans risque", f"{float(stats['risk_free_rate']):.2%}")
-    elif isinstance(stats.get("risk_free_rate"), dict):
-        st.sidebar.metric("Taux sans risque", f"{float(stats['risk_free_rate']['rate']):.2%}")
-    if "dividend_yield" in stats:
-        st.sidebar.metric("Dividend yield", f"{float(stats['dividend_yield']):.2%}")
+    spot = _stat_float(stats, "spot")
+    if spot is None and isinstance(stats.get("underlying"), dict):
+        spot = _stat_float(stats["underlying"], "spot")  # type: ignore[arg-type]
+    if spot is not None:
+        st.sidebar.metric("Spot", f"{spot:.2f}")
+
+    rate = _stat_float(stats, "risk_free_rate", nested_key="rate")
+    if rate is None:
+        rate = _stat_float(stats, "risk_free_rate")
+    if rate is not None:
+        st.sidebar.metric("Taux sans risque", f"{rate:.2%}")
+
+    div_yield = _stat_float(stats, "dividend_yield")
+    if div_yield is None and isinstance(stats.get("underlying"), dict):
+        div_yield = _stat_float(stats["underlying"], "dividend_yield")  # type: ignore[arg-type]
+    if div_yield is not None:
+        st.sidebar.metric("Dividend yield", f"{div_yield:.2%}")
     if "fetched_at" in stats:
         st.sidebar.caption(f"Fetched at: {stats['fetched_at']}")
     st.sidebar.caption(

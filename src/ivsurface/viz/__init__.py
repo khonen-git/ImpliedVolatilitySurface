@@ -5,7 +5,11 @@ from ivsurface.viz.helpers import (
     contract_row,
     fetch_clean_chain,
     list_cache_files,
+    run_full_pipeline,
+    run_heston_pipeline,
     run_pipeline,
+    run_svi_pipeline,
+    slice_market_context,
 )
 from ivsurface.viz.plots import (
     plot_iv_scatter_3d,
@@ -29,5 +33,9 @@ __all__ = [
     "plot_surface_3d",
     "plot_svi_fit_errors",
     "plot_svi_smile",
+    "run_full_pipeline",
+    "run_heston_pipeline",
     "run_pipeline",
+    "run_svi_pipeline",
+    "slice_market_context",
 ]

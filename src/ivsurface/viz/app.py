@@ -12,11 +12,13 @@ from ivsurface.viz.helpers import (
     contract_row,
     fetch_clean_chain,
     list_cache_files,
-    run_pipeline,
+    run_full_pipeline,
+    slice_market_context,
 )
 from ivsurface.viz.plots import (
     plot_iv_scatter_3d,
     plot_smile,
+    plot_smile_comparison,
     plot_surface_3d,
     plot_svi_fit_errors,
     plot_svi_smile,
@@ -44,9 +46,9 @@ def load_pipeline(
     df: pd.DataFrame,
     stats_json: str,
 ) -> PipelineResult:
-    """Run the IV surface pipeline with caching."""
+    """Run the full IV surface pipeline with caching."""
     del stats_json
-    return run_pipeline(df)
+    return run_full_pipeline(df)
 
 
 def _format_expiry(expiry: pd.Timestamp) -> str:
@@ -113,18 +115,61 @@ def _render_metadata(stats: dict[str, object]) -> None:
     st.sidebar.caption(
         f"Quotes: {stats.get('final_rows', '—')} | Expiries: {stats.get('expiries', '—')}"
     )
+    if stats.get("svi_calibrated"):
+        st.sidebar.success("SVI calibré")
+    if stats.get("heston_calibrated"):
+        st.sidebar.success("Heston calibré")
+    elif stats.get("heston_error"):
+        st.sidebar.warning(f"Heston : {stats['heston_error']}")
 
 
 def _tab_smile(result: PipelineResult) -> None:
-    st.subheader("Smile — marché vs SVI")
-    expiries = sorted(result.calibrations.keys())
+    has_svi = result.calibrations is not None and len(result.calibrations) > 0
+    has_heston = result.heston_params is not None
+
+    if has_svi and has_heston:
+        title = "Smile — marché vs SVI vs Heston"
+    elif has_svi:
+        title = "Smile — marché vs SVI"
+    elif has_heston:
+        title = "Smile — marché vs Heston"
+    else:
+        title = "Smile — marché"
+    st.subheader(title)
+
+    if has_svi:
+        expiries = sorted(result.calibrations.keys())  # type: ignore[union-attr]
+    else:
+        expiries = sorted(pd.Timestamp(e) for e in result.grid["expiry"].unique())
     if not expiries:
-        st.warning("Aucune calibration SVI disponible.")
+        st.warning("Aucune expiry disponible.")
         return
 
     expiry_labels = {_format_expiry(e): e for e in expiries}
     selected_label = st.selectbox("Expiry", list(expiry_labels.keys()))
     expiry = expiry_labels[selected_label]
+
+    if has_heston:
+        ctx = slice_market_context(result.df, expiry)
+        svi_params = result.calibrations.get(expiry) if has_svi else None
+        st.plotly_chart(
+            plot_smile_comparison(
+                result.grid,
+                expiry,
+                result.heston_params,  # type: ignore[arg-type]
+                S=ctx["S"],
+                r=ctx["r"],
+                q=ctx["q"],
+                forward=ctx["forward"],
+                svi_params=svi_params,
+            ),
+            use_container_width=True,
+        )
+        return
+
+    if not has_svi:
+        st.plotly_chart(plot_smile(result.grid, expiry), use_container_width=True)
+        return
 
     show_flat = st.checkbox("Afficher volatilité constante (ATM)", value=False)
 
@@ -150,10 +195,12 @@ def _tab_smile(result: PipelineResult) -> None:
 def _tab_surface(result: PipelineResult) -> None:
     st.subheader("Surface 3D")
     grid = result.grid
+    st.plotly_chart(plot_iv_scatter_3d(grid), use_container_width=True)
+    if result.interpolator is None:
+        st.info("Interpolation disponible après calibration SVI.")
+        return
     t_range = (float(grid["t_years"].min()), float(grid["t_years"].max()))
     k_range = (float(grid["log_moneyness"].min()), float(grid["log_moneyness"].max()))
-
-    st.plotly_chart(plot_iv_scatter_3d(grid), use_container_width=True)
     st.plotly_chart(
         plot_surface_3d(result.interpolator, t_range, k_range),
         use_container_width=True,
@@ -192,9 +239,23 @@ def _tab_greeks(result: PipelineResult) -> None:
 
 
 def _tab_metrics(result: PipelineResult) -> None:
-    st.subheader("Métriques SVI")
-    st.dataframe(result.metrics, use_container_width=True)
-    st.plotly_chart(plot_svi_fit_errors(result.metrics), use_container_width=True)
+    if result.metrics is not None and not result.metrics.empty:
+        st.subheader("Métriques SVI")
+        st.dataframe(result.metrics, use_container_width=True)
+        st.plotly_chart(plot_svi_fit_errors(result.metrics), use_container_width=True)
+    elif result.stats.get("svi_calibrated") is False and result.calibrations is None:
+        st.info("Calibration SVI non exécutée.")
+
+    if result.heston_params is not None and result.metrics_heston is not None:
+        st.subheader("Métriques Heston")
+        params = result.heston_params
+        cols = st.columns(5)
+        labels = ("v0", "kappa", "theta", "sigma_v", "rho")
+        for col, name in zip(cols, labels, strict=True):
+            col.metric(name, f"{getattr(params, name):.4f}")
+        st.dataframe(result.metrics_heston, use_container_width=True)
+    elif result.stats.get("heston_error"):
+        st.info(f"Calibration Heston indisponible : {result.stats['heston_error']}")
 
 
 def main() -> None:
@@ -227,8 +288,10 @@ def main() -> None:
         st.error(f"Erreur pipeline : {exc}")
         return
 
+    _render_metadata({**stats, **pipeline.stats})
+
     tab_smile, tab_surface, tab_greeks, tab_metrics = st.tabs(
-        ["Smile / SVI", "Surface 3D", "Greeks", "Métriques SVI"]
+        ["Smile / SVI / Heston", "Surface 3D", "Greeks", "Métriques"]
     )
     with tab_smile:
         _tab_smile(pipeline)

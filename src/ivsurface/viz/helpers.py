@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pandas as pd
 
 from ivsurface.data.fetcher import DEFAULT_CACHE_DIR, load_options_chain
 from ivsurface.data.pipeline import prepare_options_chain
+from ivsurface.models.heston import (
+    DEFAULT_MIN_T_YEARS,
+    HestonParameters,
+    calibrate_heston,
+    fit_metrics_heston,
+)
 from ivsurface.models.svi import (
+    CalibrationError,
     SVIParameters,
     calibrate_svi_surface,
     fit_metrics_surface,
@@ -22,10 +29,17 @@ from ivsurface.surface.interpolator import IVSurfaceInterpolator
 class PipelineResult:
     df: pd.DataFrame
     grid: pd.DataFrame
-    interpolator: IVSurfaceInterpolator
-    calibrations: dict[pd.Timestamp, SVIParameters]
-    metrics: pd.DataFrame
     stats: dict[str, object]
+    calibrations: dict[pd.Timestamp, SVIParameters] | None = None
+    metrics: pd.DataFrame | None = None
+    interpolator: IVSurfaceInterpolator | None = None
+    heston_params: HestonParameters | None = None
+    metrics_heston: pd.DataFrame | None = None
+
+    @property
+    def metrics_svi(self) -> pd.DataFrame | None:
+        """SVI fit metrics by expiry."""
+        return self.metrics
 
 
 def list_cache_files(
@@ -38,38 +52,186 @@ def list_cache_files(
     return files
 
 
-def run_pipeline(df: pd.DataFrame, stats: dict[str, object] | None = None) -> PipelineResult:
-    """Build surface grid, SVI calibrations, and interpolator from a clean chain."""
+def slice_market_context(df: pd.DataFrame, expiry: pd.Timestamp) -> dict[str, float]:
+    """Return spot, rates, and forward for one expiry slice."""
+    expiry_ts = pd.Timestamp(expiry)
+    subset = df[pd.to_datetime(df["expiry"]) == expiry_ts]
+    if subset.empty:
+        msg = f"No market data found for expiry {expiry}"
+        raise ValueError(msg)
+    row = subset.iloc[0]
+    return {
+        "S": float(row["underlying_price"]),
+        "r": float(row["risk_free_rate"]),
+        "q": float(row["dividend_yield"]),
+        "forward": float(row["forward"]),
+    }
+
+
+def _build_grid(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         msg = "Cannot run pipeline on empty DataFrame"
         raise ValueError(msg)
-
     grid = build_surface_grid(df)
     if grid.empty:
         msg = "Surface grid is empty after filtering"
         raise ValueError(msg)
+    return grid
 
-    calibrations = calibrate_svi_surface(grid)
-    metrics = fit_metrics_surface(grid, calibrations)
-    interpolator = IVSurfaceInterpolator.from_dataframe(grid)
 
-    pipeline_stats: dict[str, object] = {
+def _base_stats(df: pd.DataFrame, grid: pd.DataFrame) -> dict[str, object]:
+    return {
         "final_rows": len(df),
         "surface_points": len(grid),
         "expiries": int(grid["expiry"].nunique()),
-        "svi_slices": len(calibrations),
+        "svi_calibrated": False,
+        "heston_calibrated": False,
     }
+
+
+def _merge_stats(
+    pipeline_stats: dict[str, object],
+    stats: dict[str, object] | None,
+) -> dict[str, object]:
+    merged = dict(pipeline_stats)
     if stats:
-        pipeline_stats.update(stats)
+        merged.update(stats)
+    return merged
+
+
+def _merge_pipeline_results(
+    svi_result: PipelineResult,
+    heston_result: PipelineResult,
+) -> PipelineResult:
+    merged_stats = {**svi_result.stats, **heston_result.stats}
+    merged_stats["svi_calibrated"] = svi_result.stats.get("svi_calibrated", False)
+    merged_stats["heston_calibrated"] = heston_result.stats.get("heston_calibrated", False)
+    if "heston_error" in heston_result.stats:
+        merged_stats["heston_error"] = heston_result.stats["heston_error"]
+    elif "heston_error" in merged_stats and heston_result.stats.get("heston_calibrated"):
+        merged_stats.pop("heston_error", None)
+    return replace(
+        svi_result,
+        stats=merged_stats,
+        heston_params=heston_result.heston_params,
+        metrics_heston=heston_result.metrics_heston,
+    )
+
+
+def run_svi_pipeline(
+    df: pd.DataFrame,
+    stats: dict[str, object] | None = None,
+    *,
+    grid: pd.DataFrame | None = None,
+) -> PipelineResult:
+    """Build the surface grid, SVI calibrations, and market interpolator."""
+    surface_grid = grid if grid is not None else _build_grid(df)
+    calibrations = calibrate_svi_surface(surface_grid)
+    metrics = fit_metrics_surface(surface_grid, calibrations)
+    interpolator = IVSurfaceInterpolator.from_dataframe(surface_grid)
+
+    pipeline_stats = _base_stats(df, surface_grid)
+    pipeline_stats["svi_slices"] = len(calibrations)
+    pipeline_stats["svi_calibrated"] = True
 
     return PipelineResult(
         df=df,
-        grid=grid,
-        interpolator=interpolator,
+        grid=surface_grid,
+        stats=_merge_stats(pipeline_stats, stats),
         calibrations=calibrations,
         metrics=metrics,
-        stats=pipeline_stats,
+        interpolator=interpolator,
     )
+
+
+def run_heston_pipeline(
+    df: pd.DataFrame,
+    stats: dict[str, object] | None = None,
+    *,
+    grid: pd.DataFrame | None = None,
+    heston_max_expiries: int = 4,
+    heston_max_quotes: int | None = 120,
+    heston_min_t_years: float = DEFAULT_MIN_T_YEARS,
+) -> PipelineResult:
+    """Calibrate Heston globally from market prices (no SVI required)."""
+    surface_grid = grid if grid is not None else _build_grid(df)
+    pipeline_stats = _base_stats(df, surface_grid)
+
+    heston_params: HestonParameters | None = None
+    metrics_heston: pd.DataFrame | None = None
+    try:
+        heston_params = calibrate_heston(
+            surface_grid,
+            df,
+            max_expiries=heston_max_expiries,
+            max_quotes=heston_max_quotes,
+            min_t_years=heston_min_t_years,
+        )
+        metrics_heston = fit_metrics_heston(
+            surface_grid,
+            df,
+            heston_params,
+            max_expiries=heston_max_expiries,
+            min_t_years=heston_min_t_years,
+        )
+        pipeline_stats["heston_calibrated"] = True
+    except CalibrationError as exc:
+        pipeline_stats["heston_error"] = str(exc)
+
+    return PipelineResult(
+        df=df,
+        grid=surface_grid,
+        stats=_merge_stats(pipeline_stats, stats),
+        heston_params=heston_params,
+        metrics_heston=metrics_heston,
+    )
+
+
+def run_full_pipeline(
+    df: pd.DataFrame,
+    stats: dict[str, object] | None = None,
+    *,
+    run_svi: bool = True,
+    run_heston: bool = True,
+    heston_max_expiries: int = 4,
+    heston_max_quotes: int | None = 120,
+    heston_min_t_years: float = DEFAULT_MIN_T_YEARS,
+) -> PipelineResult:
+    """Compose independent SVI and/or Heston pipelines on a clean chain."""
+    if not run_svi and not run_heston:
+        msg = "At least one of run_svi or run_heston must be True"
+        raise ValueError(msg)
+
+    if run_svi and run_heston:
+        svi_result = run_svi_pipeline(df, stats=stats)
+        heston_result = run_heston_pipeline(
+            df,
+            stats=None,
+            grid=svi_result.grid,
+            heston_max_expiries=heston_max_expiries,
+            heston_max_quotes=heston_max_quotes,
+            heston_min_t_years=heston_min_t_years,
+        )
+        return _merge_pipeline_results(svi_result, heston_result)
+
+    if run_svi:
+        return run_svi_pipeline(df, stats=stats)
+
+    return run_heston_pipeline(
+        df,
+        stats=stats,
+        heston_max_expiries=heston_max_expiries,
+        heston_max_quotes=heston_max_quotes,
+        heston_min_t_years=heston_min_t_years,
+    )
+
+
+def run_pipeline(
+    df: pd.DataFrame,
+    stats: dict[str, object] | None = None,
+) -> PipelineResult:
+    """Backward-compatible alias for the SVI-only pipeline."""
+    return run_svi_pipeline(df, stats=stats)
 
 
 def contract_row(

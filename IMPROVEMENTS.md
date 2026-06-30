@@ -126,19 +126,11 @@ Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 - [x] Retirer `notebooks/data/cache/*.parquet` du Git ; ajouter au `.gitignore`.
 - [x] Unifier la documentation des chemins cache (`data/cache/`).
 
-### PR 2 — Pipeline unifié + Heston dans l'app (priorité haute, effort moyen)
+### PR 2 — Pipeline unifié + Heston dans l'app (priorité haute, effort moyen) ✅
 
-- [ ] Créer `run_full_pipeline()` (ou étendre `PipelineResult`) retournant :
-  - `df`, `grid`, `svi_calibrations`, `heston_params`
-  - `interpolator`, `metrics_svi`, `metrics_heston`, `stats`
-- [ ] Intégrer Heston dans Streamlit :
-  - onglet comparaison marché / SVI / Heston (`plot_smile_comparison` existe déjà)
-  - métriques Heston par expiry
-- [ ] Documenter les rôles dans le README :
-
-  ```
-  Marché → IV → SVI (surface) + Heston (dynamique) → comparaison → pricing
-  ```
+- [x] Créer `run_full_pipeline()` retournant SVI + Heston + métriques.
+- [x] Intégrer Heston dans Streamlit (smile triple, métriques, statut sidebar).
+- [x] Documenter les rôles dans le README.
 
 ### PR 3 — SVI comme surface opérationnelle (priorité haute, effort moyen)
 
@@ -209,9 +201,9 @@ Impact ↑
 
 - [ ] Tous les tests passent (`pytest`, dont intégration SVI SPY stable ou marquée skip documenté).
 - [x] CI verte sur chaque push/PR (tests unitaires + ruff).
-- [ ] App Streamlit : smile marché / SVI / Heston + surface SVI + Greeks.
+- [ ] App Streamlit : smile marché / SVI / Heston ✅, surface SVI (PR3), Greeks ✅.
 - [ ] Surface évaluable `(T, k) → σ` via SVI (puis SSVI).
-- [ ] Heston calibré sur prix marché ; comparaison triple formalisée.
+- [x] Heston calibré sur prix marché ; comparaison triple formalisée (app + `run_full_pipeline`).
 - [ ] Inputs documentés : taux et dividendes par maturité (ou fallback explicite).
 - [ ] Au moins un scénario simulation ou delta-hedge démontré.
 - [x] Pas de données marché versionnées dans Git.

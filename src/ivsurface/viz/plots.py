@@ -221,16 +221,16 @@ def plot_svi_fit_errors(metrics_df: pd.DataFrame) -> go.Figure:
 def plot_smile_comparison(
     grid: pd.DataFrame,
     expiry: pd.Timestamp,
-    svi_params: SVIParameters,
     heston_params: HestonParameters,
     *,
     S: float,
     r: float,
     q: float,
     forward: float,
+    svi_params: SVIParameters | None = None,
     n_points: int = 100,
 ) -> go.Figure:
-    """Plot market IV smile with SVI and Heston overlays for one expiry."""
+    """Plot market IV smile with optional SVI and Heston overlays for one expiry."""
     subset = grid[grid["expiry"] == expiry].sort_values("log_moneyness")
     if subset.empty:
         msg = f"No data for expiry {expiry}"
@@ -240,7 +240,6 @@ def plot_smile_comparison(
     k_max = float(subset["log_moneyness"].max()) + 0.05
     k_grid = np.linspace(k_min, k_max, n_points)
     t_years = float(subset["t_years"].iloc[0])
-    iv_svi = svi_slice_predictions(k_grid, svi_params)
     iv_heston = heston_implied_vol_slice(k_grid, t_years, forward, r, q, heston_params, S)
 
     fig = go.Figure()
@@ -253,15 +252,17 @@ def plot_smile_comparison(
             marker={"size": 7},
         )
     )
-    fig.add_trace(
-        go.Scatter(
-            x=k_grid,
-            y=iv_svi,
-            mode="lines",
-            name="SVI fit",
-            line={"width": 2},
+    if svi_params is not None:
+        iv_svi = svi_slice_predictions(k_grid, svi_params)
+        fig.add_trace(
+            go.Scatter(
+                x=k_grid,
+                y=iv_svi,
+                mode="lines",
+                name="SVI fit",
+                line={"width": 2},
+            )
         )
-    )
     fig.add_trace(
         go.Scatter(
             x=k_grid,
@@ -271,8 +272,9 @@ def plot_smile_comparison(
             line={"width": 2, "dash": "dash"},
         )
     )
+    title = "Market vs Heston" if svi_params is None else "Market vs SVI vs Heston"
     fig.update_layout(
-        title=f"Market vs SVI vs Heston — expiry {expiry.date()}",
+        title=f"{title} — expiry {expiry.date()}",
         xaxis_title="log_moneyness",
         yaxis_title="IV",
         margin={"l": 40, "r": 20, "b": 40, "t": 60},

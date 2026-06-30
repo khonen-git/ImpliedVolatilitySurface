@@ -39,6 +39,36 @@ Script de validation :
 python scripts/fetch_spy.py
 ```
 
+## Pipeline
+
+```
+Marché nettoyé → IV
+     ├── SVI (surface paramétrique par maturité)
+     ├── Heston (modèle dynamique, calibré sur prix mid)
+     └── Comparaison marché / SVI / Heston (Streamlit, notebooks)
+```
+
+API principale :
+
+```python
+from ivsurface.viz import run_svi_pipeline, run_heston_pipeline, run_full_pipeline
+from ivsurface.data import prepare_options_chain
+
+df, stats = prepare_options_chain("SPY", max_expiries=12, save=False)
+
+# SVI seulement
+svi = run_svi_pipeline(df, stats)
+
+# Heston seulement (sans SVI)
+heston = run_heston_pipeline(df, stats)
+
+# Les deux, pipelines indépendants composés sur la même grille
+result = run_full_pipeline(df, stats)
+
+# Heston seul via le composeur
+result = run_full_pipeline(df, stats, run_svi=False, run_heston=True)
+```
+
 ## Application Streamlit
 
 ```bash

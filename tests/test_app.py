@@ -10,7 +10,11 @@ from ivsurface.models.svi import SVIParameters, raw_svi_implied_vol_array
 from ivsurface.viz.helpers import (
     contract_row,
     list_cache_files,
+    run_full_pipeline,
+    run_heston_pipeline,
     run_pipeline,
+    run_svi_pipeline,
+    slice_market_context,
 )
 
 
@@ -66,9 +70,54 @@ def test_run_pipeline_synthetic() -> None:
     df = _synthetic_clean_df()
     result = run_pipeline(df)
     assert not result.grid.empty
+    assert result.calibrations is not None
     assert len(result.calibrations) >= 1
+    assert result.metrics is not None
     assert not result.metrics.empty
     assert result.interpolator is not None
+    assert result.heston_params is None
+    assert result.metrics_heston is None
+
+
+def test_run_svi_pipeline_synthetic() -> None:
+    df = _synthetic_clean_df()
+    result = run_svi_pipeline(df)
+    assert result.stats.get("svi_calibrated") is True
+    assert result.stats.get("heston_calibrated") is False
+
+
+def test_run_heston_pipeline_synthetic() -> None:
+    df = _synthetic_clean_df()
+    result = run_heston_pipeline(df, heston_min_t_years=1 / 365)
+    assert result.calibrations is None
+    assert result.interpolator is None
+    assert result.heston_params is not None
+    assert result.stats.get("heston_calibrated") is True
+    assert result.stats.get("svi_calibrated") is False
+
+
+def test_run_full_pipeline_synthetic() -> None:
+    df = _synthetic_clean_df()
+    result = run_full_pipeline(df, heston_min_t_years=1 / 365)
+    assert result.calibrations is not None
+    assert result.heston_params is not None
+    assert result.stats.get("svi_calibrated") is True
+    assert result.stats.get("heston_calibrated") is True
+
+
+def test_run_full_pipeline_heston_only() -> None:
+    df = _synthetic_clean_df()
+    result = run_full_pipeline(df, run_svi=False, run_heston=True, heston_min_t_years=1 / 365)
+    assert result.calibrations is None
+    assert result.heston_params is not None
+
+
+def test_slice_market_context() -> None:
+    df = _synthetic_clean_df()
+    expiry = pd.Timestamp(df["expiry"].iloc[0])
+    ctx = slice_market_context(df, expiry)
+    assert ctx["S"] == 100.0
+    assert ctx["forward"] == 100.5
 
 
 def test_contract_row() -> None:

@@ -2,7 +2,7 @@
 
 Construction et calibration d'une **surface de volatilité implicite** à partir de données d'options réelles.
 
-Objectif pédagogique : comprendre le pricing Black-Scholes, reconstruire une surface IV, calibrer SVI, et présenter les résultats.
+Objectif pédagogique : comprendre le pricing Black-Scholes, reconstruire une surface IV, calibrer SSVI/SVI, et présenter les résultats.
 
 Voir [ROADMAP.md](ROADMAP.md) pour le plan complet.
 
@@ -43,9 +43,10 @@ python scripts/fetch_spy.py
 
 ```
 Marché nettoyé → IV
-     ├── SVI (surface paramétrique par maturité)
+     ├── SSVI (surface globale cohérente, principale)
+     ├── Raw SVI (fit slice-by-slice, comparaison smiles)
      ├── Heston (modèle dynamique, calibré sur prix mid)
-     └── Comparaison marché / SVI / Heston (Streamlit, notebooks)
+     └── Comparaison marché / SSVI / SVI / Heston (Streamlit, notebooks)
 ```
 
 API principale :
@@ -56,9 +57,9 @@ from ivsurface.data import prepare_options_chain
 
 df, stats = prepare_options_chain("SPY", max_expiries=12, save=False)
 
-# SVI seulement
+# SSVI + raw SVI (comparaison)
 svi = run_svi_pipeline(df, stats)
-sigma = svi.svi_surface(t_years, log_moneyness)  # surface opérationnelle (T, k) → σ
+sigma = svi.svi_surface(t_years, log_moneyness)  # SSVISurface (T, k) → σ
 
 # Heston seulement (sans SVI)
 heston = run_heston_pipeline(df, stats)
@@ -102,7 +103,7 @@ src/ivsurface/
 ├── data/       # fetch & nettoyage
 ├── pricing/    # Black-Scholes, Greeks, IV
 ├── surface/    # grille & interpolation
-├── models/     # SVI, Heston
+├── models/     # SVI, SSVI, Heston
 └── viz/        # Plotly & Streamlit
 ```
 

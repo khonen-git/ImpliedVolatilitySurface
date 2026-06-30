@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from ivsurface.models.svi import SVIParameters, raw_svi_implied_vol_array
+from ivsurface.surface.ssvi_surface import SSVISurface
 from ivsurface.viz.helpers import (
     contract_row,
     list_cache_files,
@@ -75,6 +76,10 @@ def test_run_pipeline_synthetic() -> None:
     assert result.metrics is not None
     assert not result.metrics.empty
     assert result.svi_surface is not None
+    assert isinstance(result.svi_surface, SSVISurface)
+    assert result.ssvi_params is not None
+    assert result.metrics_ssvi is not None
+    assert not result.metrics_ssvi.empty
     assert result.heston_params is None
     assert result.metrics_heston is None
 
@@ -83,6 +88,7 @@ def test_run_svi_pipeline_synthetic() -> None:
     df = _synthetic_clean_df()
     result = run_svi_pipeline(df)
     assert result.stats.get("svi_calibrated") is True
+    assert result.stats.get("ssvi_calibrated") is True
     assert result.stats.get("heston_calibrated") is False
 
 

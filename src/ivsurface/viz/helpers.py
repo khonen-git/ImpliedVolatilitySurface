@@ -16,6 +16,13 @@ from ivsurface.models.heston import (
     calibrate_heston,
     fit_metrics_heston,
 )
+from ivsurface.models.ssvi import (
+    SSVIParameters,
+    calibrate_ssvi_surface,
+)
+from ivsurface.models.ssvi import (
+    fit_metrics_surface as fit_metrics_ssvi_surface,
+)
 from ivsurface.models.svi import (
     CalibrationError,
     SVIParameters,
@@ -23,7 +30,7 @@ from ivsurface.models.svi import (
     fit_metrics_surface,
 )
 from ivsurface.surface.grid import build_surface_grid
-from ivsurface.surface.svi_surface import SVISurface
+from ivsurface.surface.ssvi_surface import SSVISurface
 
 
 @dataclass(frozen=True)
@@ -33,13 +40,15 @@ class PipelineResult:
     stats: dict[str, object]
     calibrations: dict[pd.Timestamp, SVIParameters] | None = None
     metrics: pd.DataFrame | None = None
-    svi_surface: SVISurface | None = None
+    svi_surface: SSVISurface | None = None
+    ssvi_params: SSVIParameters | None = None
+    metrics_ssvi: pd.DataFrame | None = None
     heston_params: HestonParameters | None = None
     metrics_heston: pd.DataFrame | None = None
 
     @property
     def metrics_svi(self) -> pd.DataFrame | None:
-        """SVI fit metrics by expiry."""
+        """Raw SVI fit metrics by expiry."""
         return self.metrics
 
 
@@ -125,15 +134,19 @@ def run_svi_pipeline(
     *,
     grid: pd.DataFrame | None = None,
 ) -> PipelineResult:
-    """Build the surface grid, SVI calibrations, and SVI surface evaluator."""
+    """Build the surface grid, SSVI surface, and raw SVI slice fits for comparison."""
     surface_grid = grid if grid is not None else _build_grid(df)
+    ssvi_params = calibrate_ssvi_surface(surface_grid)
+    metrics_ssvi = fit_metrics_ssvi_surface(surface_grid, ssvi_params)
+    svi_surface = SSVISurface.from_parameters(ssvi_params)
     calibrations = calibrate_svi_surface(surface_grid)
     metrics = fit_metrics_surface(surface_grid, calibrations)
-    svi_surface = SVISurface.from_calibrations(calibrations)
 
     pipeline_stats = _base_stats(df, surface_grid)
     pipeline_stats["svi_slices"] = len(calibrations)
+    pipeline_stats["ssvi_slices"] = len(ssvi_params.slices)
     pipeline_stats["svi_calibrated"] = True
+    pipeline_stats["ssvi_calibrated"] = True
 
     return PipelineResult(
         df=df,
@@ -142,6 +155,8 @@ def run_svi_pipeline(
         calibrations=calibrations,
         metrics=metrics,
         svi_surface=svi_surface,
+        ssvi_params=ssvi_params,
+        metrics_ssvi=metrics_ssvi,
     )
 
 

@@ -148,9 +148,9 @@ Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 
 ### PR 5 — SSVI (priorité moyenne, effort élevé)
 
-- [ ] Implémenter SSVI (Gatheral-Jacquier) pour surface globale cohérente.
-- [ ] Contraintes calendar arbitrage.
-- [ ] Remplacer raw SVI slice-by-slice comme surface principale en prod pédagogique.
+- [x] Implémenter SSVI (Gatheral-Jacquier) pour surface globale cohérente.
+- [x] Contraintes calendar arbitrage (pénalité butterfly sur θ).
+- [x] Remplacer raw SVI slice-by-slice comme surface principale en prod pédagogique.
 - [ ] Notebook dédié ou extension de `03_svi_calibration.ipynb`.
 
 ### PR 6 — Performance & robustesse (priorité moyenne)
@@ -200,7 +200,7 @@ Impact ↑
 - [ ] Tous les tests passent (`pytest`, dont intégration SVI SPY stable ou marquée skip documenté).
 - [x] CI verte sur chaque push/PR (tests unitaires + ruff).
 - [x] App Streamlit : smile marché / SVI / Heston ✅, surface SVI ✅, Greeks ✅.
-- [x] Surface évaluable `(T, k) → σ` via SVI (SSVI en PR5).
+- [x] Surface évaluable `(T, k) → σ` via SSVI (raw SVI slice-by-slice en comparaison).
 - [x] Heston calibré sur prix marché ; comparaison triple formalisée (app + `run_full_pipeline`).
 - [x] Inputs documentés : taux term structure IRX→TNX, dividendes avec source explicite.
 - [ ] Au moins un scénario simulation ou delta-hedge démontré.

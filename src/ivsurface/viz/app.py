@@ -138,8 +138,10 @@ def _render_metadata(stats: dict[str, object]) -> None:
     st.sidebar.caption(
         f"Quotes: {stats.get('final_rows', '—')} | Expiries: {stats.get('expiries', '—')}"
     )
+    if stats.get("ssvi_calibrated"):
+        st.sidebar.success("SSVI calibré")
     if stats.get("svi_calibrated"):
-        st.sidebar.success("SVI calibré")
+        st.sidebar.caption("Raw SVI conservé pour comparaison des smiles")
     if stats.get("heston_calibrated"):
         st.sidebar.success("Heston calibré")
     elif stats.get("heston_error"):
@@ -220,7 +222,7 @@ def _tab_surface(result: PipelineResult) -> None:
     grid = result.grid
     st.plotly_chart(plot_iv_scatter_3d(grid), use_container_width=True)
     if result.svi_surface is None:
-        st.info("Surface SVI disponible après calibration SVI.")
+        st.info("Surface SSVI disponible après calibration SVI.")
         return
     t_range = (float(grid["t_years"].min()), float(grid["t_years"].max()))
     k_range = (float(grid["log_moneyness"].min()), float(grid["log_moneyness"].max()))
@@ -263,11 +265,20 @@ def _tab_greeks(result: PipelineResult) -> None:
 
 def _tab_metrics(result: PipelineResult) -> None:
     if result.metrics is not None and not result.metrics.empty:
-        st.subheader("Métriques SVI")
+        st.subheader("Métriques raw SVI (comparaison)")
         st.dataframe(result.metrics, use_container_width=True)
         st.plotly_chart(plot_svi_fit_errors(result.metrics), use_container_width=True)
     elif result.stats.get("svi_calibrated") is False and result.calibrations is None:
         st.info("Calibration SVI non exécutée.")
+
+    if result.metrics_ssvi is not None and not result.metrics_ssvi.empty:
+        st.subheader("Métriques SSVI")
+        if result.ssvi_params is not None:
+            params = result.ssvi_params
+            cols = st.columns(3)
+            for col, name in zip(cols, ("rho", "eta", "gamma"), strict=True):
+                col.metric(name, f"{getattr(params, name):.4f}")
+        st.dataframe(result.metrics_ssvi, use_container_width=True)
 
     if result.heston_params is not None and result.metrics_heston is not None:
         st.subheader("Métriques Heston")

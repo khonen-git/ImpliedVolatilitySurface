@@ -10,6 +10,7 @@ from ivsurface.models.heston import HestonParameters, heston_implied_vol_slice
 from ivsurface.models.svi import SVIParameters, svi_slice_predictions
 from ivsurface.surface.interpolator import IVSurfaceInterpolator
 from ivsurface.surface.smile import atm_iv_by_expiry, constant_vol_curve
+from ivsurface.surface.ssvi_surface import SSVISurface
 from ivsurface.surface.svi_surface import SVISurface
 
 
@@ -85,7 +86,7 @@ def plot_smile(
 
 
 def plot_surface_3d(
-    surface: IVSurfaceInterpolator | SVISurface,
+    surface: IVSurfaceInterpolator | SVISurface | SSVISurface,
     t_range: tuple[float, float],
     k_range: tuple[float, float],
     *,
@@ -96,7 +97,12 @@ def plot_surface_3d(
     t_grid = np.linspace(t_range[0], t_range[1], n_t)
     k_grid = np.linspace(k_range[0], k_range[1], n_k)
     iv_grid = surface.evaluate_grid(t_grid, k_grid)
-    title = "SVI IV surface" if isinstance(surface, SVISurface) else "Interpolated IV surface"
+    if isinstance(surface, SSVISurface):
+        title = "SSVI IV surface"
+    elif isinstance(surface, SVISurface):
+        title = "SVI IV surface"
+    else:
+        title = "Interpolated IV surface"
 
     fig = go.Figure(
         data=[

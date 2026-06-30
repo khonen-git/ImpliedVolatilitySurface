@@ -12,4 +12,6 @@ venv/
 .mypy_cache/
 data/cache/*.parquet
 data/cache/*.csv
+notebooks/data/cache/*.parquet
+notebooks/data/cache/*.csv
 .DS_Store

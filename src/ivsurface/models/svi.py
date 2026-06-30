@@ -83,15 +83,69 @@ def is_valid_svi(params: SVIParameters) -> bool:
     return not validation_errors(params)
 
 
+def _minimum_a(b: float, rho: float, sigma: float) -> float:
+    """Lower bound on ``a`` so that total variance stays non-negative."""
+    b_eff = max(b, 1e-8)
+    sigma_eff = max(sigma, 1e-4)
+    rho_eff = float(np.clip(rho, -0.999, 0.999))
+    return -b_eff * sigma_eff * np.sqrt(max(0.0, 1.0 - rho_eff**2))
+
+
 def _initial_guess(log_moneyness: np.ndarray, iv: np.ndarray, t_years: float) -> np.ndarray:
     atm_idx = int(np.argmin(np.abs(log_moneyness)))
     w_atm = float(iv[atm_idx] ** 2 * t_years)
     rho = -0.4
     sigma = 0.1
     b = 0.1
-    a = w_atm - b * sigma
+    a = max(w_atm - b * sigma, _minimum_a(b, rho, sigma) + 1e-8)
     m = float(log_moneyness[atm_idx])
     return np.array([a, b, rho, m, sigma], dtype=float)
+
+
+def _params_from_x(
+    x: np.ndarray,
+    t_years: float,
+    expiry: pd.Timestamp | None = None,
+) -> SVIParameters:
+    """Project optimizer output onto the SVI no-arbitrage region."""
+    a, b, rho, m, sigma = x
+    rho = float(np.clip(rho, -0.999, 0.999))
+    b = float(max(b, 1e-8))
+    b = min(b, BUTTERFLY_LIMIT / (1.0 + abs(rho)) * 0.999)
+    sigma = float(max(sigma, 1e-4))
+    a = float(max(a, _minimum_a(b, rho, sigma) + 1e-10))
+    return SVIParameters(
+        a=a,
+        b=b,
+        rho=rho,
+        m=float(m),
+        sigma=sigma,
+        t_years=float(t_years),
+        expiry=expiry,
+    )
+
+
+def _calibration_starts(x0: np.ndarray) -> list[np.ndarray]:
+    """Return multiple starting points for slice calibration."""
+    return [
+        x0,
+        x0 * np.array([1.0, 1.0, 1.0, 1.0, 1.2]),
+        x0 + np.array([0.02, 0.0, 0.0, 0.0, 0.0]),
+        np.array([x0[0], 0.15, -0.55, x0[3], 0.15]),
+        np.array([x0[0], 0.08, -0.25, x0[3], 0.08]),
+    ]
+
+
+def _slice_bounds(x0: np.ndarray) -> list[tuple[float | None, float | None]]:
+    """Return L-BFGS-B bounds for one SVI slice."""
+    min_a = _minimum_a(float(x0[1]), float(x0[2]), float(x0[4])) + 1e-10
+    return [
+        (min_a, None),
+        (1e-8, None),
+        (-0.999, 0.999),
+        (None, None),
+        (1e-4, 2.0),
+    ]
 
 
 def _loss(
@@ -134,38 +188,32 @@ def calibrate_svi_slice(
     market_w = iv_arr**2 * t_years
     w = np.ones_like(k) if weights is None else np.asarray(weights, dtype=float)
     x0 = _initial_guess(k, iv_arr, t_years)
+    bounds = _slice_bounds(x0)
 
-    result = minimize(
-        _loss,
-        x0,
-        args=(k, market_w, w),
-        method="L-BFGS-B",
-        bounds=[
-            (None, None),
-            (1e-8, None),
-            (-0.999, 0.999),
-            (None, None),
-            (1e-4, 2.0),
-        ],
-    )
-    if not result.success:
-        msg = f"SVI calibration failed: {result.message}"
-        raise CalibrationError(msg)
+    best_params: SVIParameters | None = None
+    best_loss = np.inf
+    for start in _calibration_starts(x0):
+        result = minimize(
+            _loss,
+            start,
+            args=(k, market_w, w),
+            method="L-BFGS-B",
+            bounds=bounds,
+            options={"maxfun": 10000, "maxiter": 500},
+        )
+        if not np.isfinite(result.fun):
+            continue
+        params = _params_from_x(result.x, t_years, expiry=expiry)
+        if not is_valid_svi(params):
+            continue
+        if float(result.fun) < best_loss:
+            best_loss = float(result.fun)
+            best_params = params
 
-    a, b, rho, m, sigma = result.x
-    params = SVIParameters(
-        a=float(a),
-        b=float(b),
-        rho=float(rho),
-        m=float(m),
-        sigma=float(max(sigma, 1e-4)),
-        t_years=float(t_years),
-        expiry=expiry,
-    )
-    if not is_valid_svi(params):
-        msg = f"Calibrated SVI parameters are invalid: {validation_errors(params)}"
+    if best_params is None:
+        msg = "SVI calibration failed for all starting points"
         raise CalibrationError(msg)
-    return params
+    return best_params
 
 
 def calibrate_svi_surface(

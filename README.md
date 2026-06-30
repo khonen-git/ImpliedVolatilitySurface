@@ -47,14 +47,14 @@ streamlit run src/ivsurface/viz/app.py
 ```
 
 - **Live** : fetch yfinance en temps réel (nécessite le réseau)
-- **Cache** : chargement d'un parquet `data/cache/{TICKER}_clean_*.parquet`
+- **Cache** : chargement d'un parquet `data/cache/{TICKER}_clean_*.parquet` (généré par `prepare_options_chain`)
 
 ## Tests
 
 ```bash
 pytest                          # tous les tests
 pytest -m integration           # tests réseau (yfinance)
-pytest -m "not integration"     # tests locaux uniquement
+pytest -m "not integration"     # tests locaux uniquement (CI)
 ```
 
 ## Lint
@@ -80,7 +80,7 @@ src/ivsurface/
 - **Sous-jacent & options** : [yfinance](https://pypi.org/project/yfinance/) (SPY par défaut)
 - **Taux sans risque** : proxy `^IRX` (Treasury 13 semaines)
 
-Les chaînes téléchargées sont mises en cache dans `data/cache/`.
+Les chaînes téléchargées sont mises en cache dans `data/cache/` (par défaut, via `prepare_options_chain`). Les notebooks peuvent utiliser le même répertoire ou un cache local ; ces fichiers ne sont pas versionnés.
 
 ## Notebooks
 

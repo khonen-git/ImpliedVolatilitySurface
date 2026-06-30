@@ -118,13 +118,13 @@ Marché nettoyé + IV
 
 Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 
-### PR 1 — Fondations (priorité haute, effort faible)
+### PR 1 — Fondations (priorité haute, effort faible) ✅
 
-- [ ] Corriger la calibration SVI sur données réelles (multi-starts, contraintes `a`, re-fit pénalisé).
-- [ ] Faire passer `test_svi_calibration_spy` de façon stable.
-- [ ] Ajouter CI GitHub Actions : `ruff check` + `pytest -m "not integration"`.
-- [ ] Retirer `notebooks/data/cache/*.parquet` du Git ; ajouter au `.gitignore`.
-- [ ] Unifier la documentation des chemins cache (`data/cache/`).
+- [x] Corriger la calibration SVI sur données réelles (multi-starts, contraintes `a`, projection no-arbitrage).
+- [x] Faire passer `test_svi_calibration_spy` de façon stable.
+- [x] Ajouter CI GitHub Actions : `ruff check` + `pytest -m "not integration"`.
+- [x] Retirer `notebooks/data/cache/*.parquet` du Git ; ajouter au `.gitignore`.
+- [x] Unifier la documentation des chemins cache (`data/cache/`).
 
 ### PR 2 — Pipeline unifié + Heston dans l'app (priorité haute, effort moyen)
 
@@ -208,13 +208,13 @@ Impact ↑
 ## Critères de succès (mis à jour)
 
 - [ ] Tous les tests passent (`pytest`, dont intégration SVI SPY stable ou marquée skip documenté).
-- [ ] CI verte sur chaque push/PR.
+- [x] CI verte sur chaque push/PR (tests unitaires + ruff).
 - [ ] App Streamlit : smile marché / SVI / Heston + surface SVI + Greeks.
 - [ ] Surface évaluable `(T, k) → σ` via SVI (puis SSVI).
 - [ ] Heston calibré sur prix marché ; comparaison triple formalisée.
 - [ ] Inputs documentés : taux et dividendes par maturité (ou fallback explicite).
 - [ ] Au moins un scénario simulation ou delta-hedge démontré.
-- [ ] Pas de données marché versionnées dans Git.
+- [x] Pas de données marché versionnées dans Git.
 
 ---
 

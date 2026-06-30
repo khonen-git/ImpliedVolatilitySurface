@@ -7,6 +7,7 @@ import pytest
 from ivsurface.data.pipeline import prepare_options_chain
 from ivsurface.models.svi import (
     SVIParameters,
+    _params_from_x,
     calibrate_svi_slice,
     calibrate_svi_surface,
     fit_metrics,
@@ -57,6 +58,14 @@ def test_is_valid_svi() -> None:
     assert is_valid_svi(valid)
     assert not is_valid_svi(invalid)
     assert validation_errors(invalid)
+
+
+def test_params_from_x_enforces_nonnegativity() -> None:
+    params = _params_from_x(
+        np.array([-0.5, 0.2, -0.8, 0.0, 0.05]),
+        t_years=0.5,
+    )
+    assert is_valid_svi(params)
 
 
 def test_calibrate_recovers_synthetic() -> None:

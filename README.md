@@ -105,6 +105,7 @@ src/ivsurface/
 ├── pricing/    # Black-Scholes, Greeks, IV
 ├── surface/    # grille & interpolation
 ├── models/     # SVI, SSVI, Heston
+├── simulation/ # Monte Carlo, hedging, exotiques
 └── viz/        # Plotly & Streamlit
 ```
 
@@ -125,5 +126,6 @@ Les chaînes téléchargées sont mises en cache dans `data/cache/` (par défaut
 | `02_iv_surface.ipynb` | Surface IV, interpolation 2D |
 | `03_svi_calibration.ipynb` | Calibration Raw SVI par maturité |
 | `04_heston.ipynb` | Heston Carr-Madan, comparaison SVI vs marché |
+| `05_simulation_hedging.ipynb` | Monte Carlo Heston, delta-hedge, exotiques |
 
 Après modification du code source dans Jupyter, recharger les modules avec `%load_ext autoreload` / `%autoreload 2`, ou `importlib.reload(module)` — un redémarrage complet du kernel reste la option la plus sûre.

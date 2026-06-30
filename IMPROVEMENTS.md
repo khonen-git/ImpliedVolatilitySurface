@@ -163,10 +163,10 @@ Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 
 ### PR 7 — Simulation & hedging (priorité moyenne, valeur pédagogique)
 
-- [ ] Module `simulation/` : Monte Carlo Heston (scheme Euler ou QE).
-- [ ] Backtest delta-hedge simple (BS ou Heston) avec P&L d'hedging error.
-- [ ] Exemple pricing exotic (barrier / digital via Fourier) — démontre l'usage de Heston au-delà du smile fit.
-- [ ] Notebook `05_simulation_hedging.ipynb`.
+- [x] Module `simulation/` : Monte Carlo Heston (scheme Euler ou QE).
+- [x] Backtest delta-hedge simple (BS ou Heston) avec P&L d'hedging error.
+- [x] Exemple pricing exotic (barrier / digital via Fourier) — démontre l'usage de Heston au-delà du smile fit.
+- [x] Notebook `05_simulation_hedging.ipynb`.
 
 ### PR 8 — Packaging & doc (effort faible)
 

@@ -170,9 +170,9 @@ Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 
 ### PR 8 — Packaging & doc (effort faible)
 
-- [ ] Mettre à jour ROADMAP (critères de succès, statuts phases).
-- [ ] Dépendances optionnelles : `[viz]` pour Streamlit/Plotly/Matplotlib.
-- [ ] Lockfile ou pinning (`uv lock`) pour reproductibilité.
+- [x] Mettre à jour ROADMAP (critères de succès, statuts phases).
+- [x] Dépendances optionnelles : `[viz]` pour Streamlit/Plotly/Matplotlib.
+- [x] Lockfile ou pinning (`uv lock`) pour reproductibilité.
 
 ---
 
@@ -197,14 +197,15 @@ Impact ↑
 
 ## Critères de succès (mis à jour)
 
-- [ ] Tous les tests passent (`pytest`, dont intégration SVI SPY stable ou marquée skip documenté).
+- [x] Tous les tests passent (`pytest`, dont intégration SVI SPY stable ou marquée skip documenté).
 - [x] CI verte sur chaque push/PR (tests unitaires + ruff).
-- [x] App Streamlit : smile marché / SVI / Heston ✅, surface SVI ✅, Greeks ✅.
+- [x] App Streamlit : smile marché / SVI / Heston ✅, surface SSVI ✅, Greeks ✅.
 - [x] Surface évaluable `(T, k) → σ` via SSVI (raw SVI slice-by-slice en comparaison).
 - [x] Heston calibré sur prix marché ; comparaison triple formalisée (app + `run_full_pipeline`).
 - [x] Inputs documentés : taux term structure IRX→TNX, dividendes avec source explicite.
-- [ ] Au moins un scénario simulation ou delta-hedge démontré.
+- [x] Au moins un scénario simulation ou delta-hedge démontré.
 - [x] Pas de données marché versionnées dans Git.
+- [x] Lockfile `uv.lock` et extra `[viz]` documentés.
 
 ---
 
@@ -213,16 +214,15 @@ Impact ↑
 | Fichier | Rôle |
 |---------|------|
 | `src/ivsurface/data/pipeline.py` | Fetch → clean → IV |
-| `src/ivsurface/viz/helpers.py` | `run_pipeline()` (SVI seulement aujourd'hui) |
-| `src/ivsurface/models/svi.py` | Calibration raw SVI |
-| `src/ivsurface/models/heston.py` | Pricing Carr-Madan + calibration globale |
-| `src/ivsurface/surface/interpolator.py` | Interpolation marché (à remplacer/compléter) |
-| `src/ivsurface/viz/plots.py` | `plot_smile_comparison` (SVI + Heston) |
-| `notebooks/04_heston.ipynb` | Flow complet manuel actuel |
-| `ROADMAP.md` | Plan phases originales |
+| `src/ivsurface/viz/helpers.py` | `run_svi_pipeline`, `run_heston_pipeline`, `run_full_pipeline` |
+| `src/ivsurface/models/ssvi.py` | Calibration SSVI globale |
+| `src/ivsurface/simulation/` | MC Heston, hedging, exotiques |
+| `notebooks/05_simulation_hedging.ipynb` | Simulation & delta-hedge |
+| `ROADMAP.md` | Plan phases et critères de succès |
+| `uv.lock` | Lockfile dépendances |
 
 ---
 
 ## Prochaine étape
 
-Commencer par **PR 1** (tests SVI + CI + hygiène repo), puis enchaîner **PR 2** (pipeline unifié + Heston dans Streamlit).
+Plan d'améliorations **PR 1–8 terminé**. Évolutions possibles hors scope v1 : données Polygon/Tradier, SSVI notebook dédié, packaging PyPI, CI avec `uv sync`.

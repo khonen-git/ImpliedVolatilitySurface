@@ -16,7 +16,18 @@ Voir [ROADMAP.md](ROADMAP.md) pour le plan complet.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+
+# Cœur + tests/lint
 pip install -e ".[dev]"
+
+# Notebooks et Streamlit (Plotly, Matplotlib)
+pip install -e ".[dev,viz]"
+```
+
+Reproductibilité avec [uv](https://docs.astral.sh/uv/) :
+
+```bash
+uv sync --extra dev --extra viz
 ```
 
 ## Usage rapide
@@ -74,8 +85,11 @@ result = run_full_pipeline(df, stats, run_svi=False, run_heston=True)
 
 ## Application Streamlit
 
+Nécessite l'extra `[viz]` :
+
 ```bash
 source .venv/bin/activate
+pip install -e ".[viz]"
 streamlit run src/ivsurface/viz/app.py
 ```
 

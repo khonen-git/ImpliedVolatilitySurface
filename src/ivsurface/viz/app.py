@@ -196,13 +196,13 @@ def _tab_surface(result: PipelineResult) -> None:
     st.subheader("Surface 3D")
     grid = result.grid
     st.plotly_chart(plot_iv_scatter_3d(grid), use_container_width=True)
-    if result.interpolator is None:
-        st.info("Interpolation disponible après calibration SVI.")
+    if result.svi_surface is None:
+        st.info("Surface SVI disponible après calibration SVI.")
         return
     t_range = (float(grid["t_years"].min()), float(grid["t_years"].max()))
     k_range = (float(grid["log_moneyness"].min()), float(grid["log_moneyness"].max()))
     st.plotly_chart(
-        plot_surface_3d(result.interpolator, t_range, k_range),
+        plot_surface_3d(result.svi_surface, t_range, k_range),
         use_container_width=True,
     )
 

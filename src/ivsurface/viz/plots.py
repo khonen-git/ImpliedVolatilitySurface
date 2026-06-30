@@ -10,6 +10,7 @@ from ivsurface.models.heston import HestonParameters, heston_implied_vol_slice
 from ivsurface.models.svi import SVIParameters, svi_slice_predictions
 from ivsurface.surface.interpolator import IVSurfaceInterpolator
 from ivsurface.surface.smile import atm_iv_by_expiry, constant_vol_curve
+from ivsurface.surface.svi_surface import SVISurface
 
 
 def plot_iv_scatter_3d(df: pd.DataFrame) -> go.Figure:
@@ -84,17 +85,18 @@ def plot_smile(
 
 
 def plot_surface_3d(
-    interpolator: IVSurfaceInterpolator,
+    surface: IVSurfaceInterpolator | SVISurface,
     t_range: tuple[float, float],
     k_range: tuple[float, float],
     *,
     n_t: int = 30,
     n_k: int = 40,
 ) -> go.Figure:
-    """Plot interpolated IV surface over a (T, k) grid."""
+    """Plot an IV surface over a (T, k) grid."""
     t_grid = np.linspace(t_range[0], t_range[1], n_t)
     k_grid = np.linspace(k_range[0], k_range[1], n_k)
-    iv_grid = interpolator.evaluate_grid(t_grid, k_grid)
+    iv_grid = surface.evaluate_grid(t_grid, k_grid)
+    title = "SVI IV surface" if isinstance(surface, SVISurface) else "Interpolated IV surface"
 
     fig = go.Figure(
         data=[
@@ -108,7 +110,7 @@ def plot_surface_3d(
         ]
     )
     fig.update_layout(
-        title="Interpolated IV surface",
+        title=title,
         scene={
             "xaxis_title": "T (years)",
             "yaxis_title": "log_moneyness",

@@ -74,7 +74,7 @@ def test_run_pipeline_synthetic() -> None:
     assert len(result.calibrations) >= 1
     assert result.metrics is not None
     assert not result.metrics.empty
-    assert result.interpolator is not None
+    assert result.svi_surface is not None
     assert result.heston_params is None
     assert result.metrics_heston is None
 
@@ -90,7 +90,7 @@ def test_run_heston_pipeline_synthetic() -> None:
     df = _synthetic_clean_df()
     result = run_heston_pipeline(df, heston_min_t_years=1 / 365)
     assert result.calibrations is None
-    assert result.interpolator is None
+    assert result.svi_surface is None
     assert result.heston_params is not None
     assert result.stats.get("heston_calibrated") is True
     assert result.stats.get("svi_calibrated") is False

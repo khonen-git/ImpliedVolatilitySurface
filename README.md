@@ -58,6 +58,7 @@ df, stats = prepare_options_chain("SPY", max_expiries=12, save=False)
 
 # SVI seulement
 svi = run_svi_pipeline(df, stats)
+sigma = svi.svi_surface(t_years, log_moneyness)  # surface opérationnelle (T, k) → σ
 
 # Heston seulement (sans SVI)
 heston = run_heston_pipeline(df, stats)

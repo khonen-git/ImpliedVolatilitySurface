@@ -22,7 +22,7 @@ from ivsurface.models.svi import (
     fit_metrics_surface,
 )
 from ivsurface.surface.grid import build_surface_grid
-from ivsurface.surface.interpolator import IVSurfaceInterpolator
+from ivsurface.surface.svi_surface import SVISurface
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ class PipelineResult:
     stats: dict[str, object]
     calibrations: dict[pd.Timestamp, SVIParameters] | None = None
     metrics: pd.DataFrame | None = None
-    interpolator: IVSurfaceInterpolator | None = None
+    svi_surface: SVISurface | None = None
     heston_params: HestonParameters | None = None
     metrics_heston: pd.DataFrame | None = None
 
@@ -124,11 +124,11 @@ def run_svi_pipeline(
     *,
     grid: pd.DataFrame | None = None,
 ) -> PipelineResult:
-    """Build the surface grid, SVI calibrations, and market interpolator."""
+    """Build the surface grid, SVI calibrations, and SVI surface evaluator."""
     surface_grid = grid if grid is not None else _build_grid(df)
     calibrations = calibrate_svi_surface(surface_grid)
     metrics = fit_metrics_surface(surface_grid, calibrations)
-    interpolator = IVSurfaceInterpolator.from_dataframe(surface_grid)
+    svi_surface = SVISurface.from_calibrations(calibrations)
 
     pipeline_stats = _base_stats(df, surface_grid)
     pipeline_stats["svi_slices"] = len(calibrations)
@@ -140,7 +140,7 @@ def run_svi_pipeline(
         stats=_merge_stats(pipeline_stats, stats),
         calibrations=calibrations,
         metrics=metrics,
-        interpolator=interpolator,
+        svi_surface=svi_surface,
     )
 
 

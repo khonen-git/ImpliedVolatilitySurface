@@ -132,14 +132,12 @@ Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 - [x] Intégrer Heston dans Streamlit (smile triple, métriques, statut sidebar).
 - [x] Documenter les rôles dans le README.
 
-### PR 3 — SVI comme surface opérationnelle (priorité haute, effort moyen)
+### PR 3 — SVI comme surface opérationnelle (priorité haute, effort moyen) ✅
 
-- [ ] Introduire un evaluateur `SVISurface` : `(T, k) → σ` à partir des calibrations par expiry.
-- [ ] Utiliser SVI pour :
-  - plots 3D et smiles interpolés ;
-  - évaluation hors des quotes observées.
-- [ ] Remplacer ou compléter `IVSurfaceInterpolator` (interpolation marché) par la surface SVI.
-- [ ] Tests : cohérence slice, extrapolation, comparaison vs points marché.
+- [x] Introduire un evaluateur `SVISurface` : `(T, k) → σ` à partir des calibrations par expiry.
+- [x] Utiliser SVI pour plots 3D (Streamlit) et évaluation sur grille `(T, k)`.
+- [x] Remplacer l'interpolateur marché dans le pipeline SVI par `SVISurface`.
+- [x] Tests : cohérence slice, interpolation calendaire, comparaison vs points marché.
 
 ### PR 4 — Qualité des inputs (priorité moyenne, impact quant fort)
 
@@ -201,8 +199,8 @@ Impact ↑
 
 - [ ] Tous les tests passent (`pytest`, dont intégration SVI SPY stable ou marquée skip documenté).
 - [x] CI verte sur chaque push/PR (tests unitaires + ruff).
-- [ ] App Streamlit : smile marché / SVI / Heston ✅, surface SVI (PR3), Greeks ✅.
-- [ ] Surface évaluable `(T, k) → σ` via SVI (puis SSVI).
+- [x] App Streamlit : smile marché / SVI / Heston ✅, surface SVI ✅, Greeks ✅.
+- [x] Surface évaluable `(T, k) → σ` via SVI (SSVI en PR5).
 - [x] Heston calibré sur prix marché ; comparaison triple formalisée (app + `run_full_pipeline`).
 - [ ] Inputs documentés : taux et dividendes par maturité (ou fallback explicite).
 - [ ] Au moins un scénario simulation ou delta-hedge démontré.

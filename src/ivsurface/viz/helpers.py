@@ -168,6 +168,8 @@ def run_heston_pipeline(
     heston_max_expiries: int = 4,
     heston_max_quotes: int | None = 120,
     heston_min_t_years: float = DEFAULT_MIN_T_YEARS,
+    svi_calibrations: dict[pd.Timestamp, SVIParameters] | None = None,
+    heston_use_svi_guess: bool = False,
 ) -> PipelineResult:
     """Calibrate Heston globally from market prices (no SVI required)."""
     surface_grid = grid if grid is not None else _build_grid(df)
@@ -182,6 +184,8 @@ def run_heston_pipeline(
             max_expiries=heston_max_expiries,
             max_quotes=heston_max_quotes,
             min_t_years=heston_min_t_years,
+            svi_calibrations=svi_calibrations,
+            use_svi_initial_guess=heston_use_svi_guess,
         )
         metrics_heston = fit_metrics_heston(
             surface_grid,
@@ -212,6 +216,7 @@ def run_full_pipeline(
     heston_max_expiries: int = 4,
     heston_max_quotes: int | None = 120,
     heston_min_t_years: float = DEFAULT_MIN_T_YEARS,
+    heston_use_svi_guess: bool = True,
 ) -> PipelineResult:
     """Compose independent SVI and/or Heston pipelines on a clean chain."""
     if not run_svi and not run_heston:
@@ -227,6 +232,8 @@ def run_full_pipeline(
             heston_max_expiries=heston_max_expiries,
             heston_max_quotes=heston_max_quotes,
             heston_min_t_years=heston_min_t_years,
+            svi_calibrations=svi_result.calibrations,
+            heston_use_svi_guess=heston_use_svi_guess,
         )
         return _merge_pipeline_results(svi_result, heston_result)
 

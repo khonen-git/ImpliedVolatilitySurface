@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import pandas as pd
 from scipy.interpolate import interp1d
 from scipy.optimize import minimize
 
-from ivsurface.models.svi import CalibrationError
+from ivsurface.models.svi import CalibrationError, SVIParameters, raw_svi_implied_vol
 from ivsurface.pricing.black_scholes import OptionType
 from ivsurface.pricing.implied_vol import ImpliedVolError, implied_volatility
 
@@ -21,7 +22,48 @@ DEFAULT_MIN_T_YEARS = 7 / 365
 DEFAULT_QUAD_UMAX = 250.0
 DEFAULT_QUAD_N = 10000
 MIN_RELIABLE_IV_PRICE = 1e-4
-HESTON_MODULE_VERSION = 3
+
+
+@dataclass
+class _FftGridCache:
+    """Reuse Carr-Madan FFT grids across repeated calibration loss evaluations."""
+
+    _store: dict[tuple[float, ...], tuple[np.ndarray, np.ndarray]]
+
+    def __init__(self) -> None:
+        self._store = {}
+
+    def grid(
+        self,
+        S: float,
+        T: float,
+        r: float,
+        q: float,
+        params: HestonParameters,
+        *,
+        N: int = DEFAULT_FFT_N,
+        alpha: float = DEFAULT_FFT_ALPHA,
+        eta: float = DEFAULT_FFT_ETA,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        key = (
+            S,
+            T,
+            r,
+            q,
+            params.v0,
+            params.kappa,
+            params.theta,
+            params.sigma_v,
+            params.rho,
+            float(N),
+            alpha,
+            eta,
+        )
+        cached = self._store.get(key)
+        if cached is None:
+            cached = _carr_madan_fft_grid(S, T, r, q, params, N=N, alpha=alpha, eta=eta)
+            self._store[key] = cached
+        return cached
 
 
 @dataclass(frozen=True)
@@ -425,9 +467,14 @@ def _interpolated_call_prices(
     q: float,
     strikes: np.ndarray,
     params: HestonParameters,
+    *,
+    fft_cache: _FftGridCache | None = None,
 ) -> np.ndarray:
     """Price calls for many strikes with one FFT and selective quadrature fallback."""
-    log_strikes, calls = _carr_madan_fft_grid(S, T, r, q, params)
+    if fft_cache is None:
+        log_strikes, calls = _carr_madan_fft_grid(S, T, r, q, params)
+    else:
+        log_strikes, calls = fft_cache.grid(S, T, r, q, params)
     positive = calls > 0
     if positive.sum() >= 2:
         valid_log_k = log_strikes[positive]
@@ -463,9 +510,11 @@ def _interpolated_option_prices(
     strikes: np.ndarray,
     option_types: np.ndarray,
     params: HestonParameters,
+    *,
+    fft_cache: _FftGridCache | None = None,
 ) -> np.ndarray:
     """Price calls and puts for a slice sharing one FFT grid."""
-    calls = _interpolated_call_prices(S, T, r, q, strikes, params)
+    calls = _interpolated_call_prices(S, T, r, q, strikes, params, fft_cache=fft_cache)
     puts = calls - S * np.exp(-q * T) + strikes * np.exp(-r * T)
     return np.where(option_types == "call", calls, puts)
 
@@ -475,6 +524,35 @@ def _initial_guess(cal_df: pd.DataFrame) -> np.ndarray:
     iv_atm = float(cal_df["iv"].iloc[atm_idx])
     var = max(iv_atm**2, 1e-4)
     return np.array([var, 2.0, var, 0.3, -0.7], dtype=float)
+
+
+def _initial_guess_from_svi(
+    cal_df: pd.DataFrame,
+    svi_calibrations: dict[pd.Timestamp, SVIParameters],
+) -> np.ndarray | None:
+    """Build a Heston starting point from raw SVI ATM vol and skew."""
+    matched: list[SVIParameters] = []
+    for expiry in cal_df["expiry"].unique():
+        key = pd.Timestamp(expiry)
+        params = svi_calibrations.get(key)
+        if params is not None:
+            matched.append(params)
+    if not matched:
+        return None
+
+    atm_ivs = [float(raw_svi_implied_vol(0.0, item.t_years, item)) for item in matched]
+    iv_atm = float(np.median(atm_ivs))
+    rho = float(np.median([item.rho for item in matched]))
+    var = max(iv_atm**2, 1e-4)
+
+    median_t = float(cal_df["t_years"].median())
+    ref = matched[int(np.argmin([abs(item.t_years - median_t) for item in matched]))]
+    dk = 0.01
+    iv_up = float(raw_svi_implied_vol(dk, ref.t_years, ref))
+    iv_dn = float(raw_svi_implied_vol(-dk, ref.t_years, ref))
+    skew = (iv_up - iv_dn) / (2 * dk)
+    sigma_v = float(np.clip(abs(skew) * 2.0, 0.1, 0.8))
+    return np.array([var, 2.0, var, sigma_v, rho], dtype=float)
 
 
 def _params_from_x(x: np.ndarray) -> HestonParameters:
@@ -506,8 +584,10 @@ def _enforce_feller(params: HestonParameters, *, margin: float = 0.999) -> Hesto
 
 def _calibration_loss(
     x: np.ndarray,
+    *,
     cal_df: pd.DataFrame,
     weights: np.ndarray,
+    fft_cache: _FftGridCache | None = None,
 ) -> float:
     params = _params_from_x(x)
     residuals: list[float] = []
@@ -521,7 +601,9 @@ def _calibration_loss(
         strikes = group["strike"].to_numpy(dtype=float)
         option_types = group["option_type"].to_numpy()
         group_weights = weights[group.index.to_numpy()]
-        model_prices = _interpolated_option_prices(S, T, r, q, strikes, option_types, params)
+        model_prices = _interpolated_option_prices(
+            S, T, r, q, strikes, option_types, params, fft_cache=fft_cache
+        )
         market_prices = group["mid_price"].to_numpy(dtype=float)
         residuals.extend(group_weights * (model_prices - market_prices) ** 2)
 
@@ -542,6 +624,8 @@ def calibrate_heston(
     max_quotes: int | None = 120,
     min_t_years: float = DEFAULT_MIN_T_YEARS,
     weights: np.ndarray | None = None,
+    svi_calibrations: dict[pd.Timestamp, SVIParameters] | None = None,
+    use_svi_initial_guess: bool = False,
 ) -> HestonParameters:
     """Calibrate Heston parameters globally across selected expiries."""
     cal_df = _prepare_calibration_data(
@@ -567,6 +651,10 @@ def calibrate_heston(
         np.array([x0[0], 3.0, x0[2], 0.5, -0.5]),
         np.array([x0[0], 1.5, x0[2], 0.4, -0.8]),
     ]
+    if use_svi_initial_guess and svi_calibrations:
+        svi_start = _initial_guess_from_svi(cal_df, svi_calibrations)
+        if svi_start is not None:
+            starts.insert(0, svi_start)
 
     bounds = [
         (1e-4, 0.25),
@@ -576,13 +664,20 @@ def calibrate_heston(
         (-0.95, 0.5),
     ]
 
+    fft_cache = _FftGridCache()
+    loss_fn = partial(_calibration_loss, cal_df=cal_df, weights=w, fft_cache=fft_cache)
+    unit_loss_fn = partial(
+        _calibration_loss,
+        cal_df=cal_df,
+        weights=np.ones(len(cal_df), dtype=float),
+        fft_cache=fft_cache,
+    )
     best_result = None
     best_loss = np.inf
     for start in starts:
         result = minimize(
-            _calibration_loss,
+            loss_fn,
             start,
-            args=(cal_df, w),
             method="L-BFGS-B",
             bounds=bounds,
             options={"maxfun": 15000, "maxiter": 500},
@@ -592,12 +687,10 @@ def calibrate_heston(
             best_result = result
 
     if best_result is None or not np.isfinite(best_loss):
-        unit_weights = np.ones(len(cal_df), dtype=float)
         for start in starts[:3]:
             result = minimize(
-                _calibration_loss,
+                unit_loss_fn,
                 start,
-                args=(cal_df, unit_weights),
                 method="L-BFGS-B",
                 bounds=bounds,
                 options={"maxfun": 15000, "maxiter": 500},

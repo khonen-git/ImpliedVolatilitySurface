@@ -2,8 +2,8 @@
 
 import numpy as np
 import pytest
-from py_vollib.black_scholes import black_scholes as py_bs
-from py_vollib.black_scholes_merton import black_scholes_merton as py_bsm
+from vollib.black_scholes import black_scholes as py_bs
+from vollib.black_scholes_merton import black_scholes_merton as py_bsm
 
 from ivsurface.pricing.black_scholes import call_price, forward_price, put_price
 from ivsurface.pricing.greeks import gamma
@@ -51,7 +51,7 @@ def test_limit_sigma_zero() -> None:
     assert float(put_price(S, K, T, r, 0.0, q)) == pytest.approx(forward_put)
 
 
-def test_cross_check_py_vollib_q0() -> None:
+def test_cross_check_vollib_q0() -> None:
     grid = _random_grid(50, seed=7)
     q0 = np.zeros_like(grid["q"])
     for idx in range(len(grid["S"])):
@@ -77,7 +77,7 @@ def test_cross_check_py_vollib_q0() -> None:
     assert puts.shape == grid["S"].shape
 
 
-def test_cross_check_py_vollib_merton() -> None:
+def test_cross_check_vollib_merton() -> None:
     grid = _random_grid(50, seed=11)
     for idx in range(len(grid["S"])):
         flag = "c" if idx % 2 == 0 else "p"

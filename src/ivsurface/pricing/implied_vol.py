@@ -163,3 +163,144 @@ def implied_volatility(
         newton_failed = True
 
     return _bisection(market_price, S, K, T, r, q, option_type)
+
+
+def implied_volatility_array(
+    market_price: np.ndarray,
+    S: np.ndarray,
+    K: np.ndarray,
+    T: np.ndarray,
+    r: np.ndarray,
+    option_type: np.ndarray,
+    q: np.ndarray | float = 0.0,
+    *,
+    sigma_init: float | np.ndarray = 0.20,
+) -> np.ndarray:
+    """Vectorized BSM implied volatility inversion; NaN where inversion fails."""
+    mp, s_arr, k_arr, t_arr, r_arr, q_arr = np.broadcast_arrays(
+        np.asarray(market_price, dtype=float),
+        np.asarray(S, dtype=float),
+        np.asarray(K, dtype=float),
+        np.asarray(T, dtype=float),
+        np.asarray(r, dtype=float),
+        np.asarray(q, dtype=float)
+        if not np.isscalar(q)
+        else np.full(np.asarray(market_price, dtype=float).shape, float(q)),
+    )
+    types = np.asarray(option_type)
+    is_call = types == "call"
+    is_put = types == "put"
+    flat_mp = mp.ravel()
+    flat_s = s_arr.ravel()
+    flat_k = k_arr.ravel()
+    flat_t = t_arr.ravel()
+    flat_r = r_arr.ravel()
+    flat_q = q_arr.ravel()
+    flat_call = np.broadcast_to(is_call, mp.shape).ravel()
+    flat_put = np.broadcast_to(is_put, mp.shape).ravel()
+
+    n = flat_mp.size
+    iv = np.full(n, np.nan, dtype=float)
+
+    ok = (flat_call | flat_put) & (flat_t > 0) & (flat_s > 0) & (flat_k > 0)
+    intrinsic = np.where(
+        flat_call,
+        np.maximum(flat_s * np.exp(-flat_q * flat_t) - flat_k * np.exp(-flat_r * flat_t), 0.0),
+        np.maximum(flat_k * np.exp(-flat_r * flat_t) - flat_s * np.exp(-flat_q * flat_t), 0.0),
+    )
+    upper = np.where(
+        flat_call,
+        flat_s * np.exp(-flat_q * flat_t),
+        flat_k * np.exp(-flat_r * flat_t),
+    )
+    ok &= (flat_mp >= intrinsic - 1e-12) & (flat_mp <= upper + 1e-12)
+
+    at_intrinsic = ok & (np.abs(flat_mp - intrinsic) <= 1e-12)
+    at_upper = ok & (np.abs(flat_mp - upper) <= 1e-12)
+    iv[at_intrinsic] = SIGMA_MIN
+    iv[at_upper] = SIGMA_MAX
+
+    work = ok & ~at_intrinsic & ~at_upper
+    if not np.any(work):
+        return iv.reshape(mp.shape)
+
+    if np.isscalar(sigma_init):
+        sigma = np.full(n, float(np.clip(sigma_init, SIGMA_MIN, SIGMA_MAX)))
+    else:
+        init_arr = np.broadcast_to(np.asarray(sigma_init, dtype=float), mp.shape).ravel()
+        sigma = np.clip(init_arr, SIGMA_MIN, SIGMA_MAX)
+
+    active = np.flatnonzero(work)
+    for _ in range(MAX_NEWTON_ITER):
+        if active.size == 0:
+            break
+        model = np.where(
+            flat_call[active],
+            call_price(
+                flat_s[active],
+                flat_k[active],
+                flat_t[active],
+                flat_r[active],
+                sigma[active],
+                flat_q[active],
+            ),
+            put_price(
+                flat_s[active],
+                flat_k[active],
+                flat_t[active],
+                flat_r[active],
+                sigma[active],
+                flat_q[active],
+            ),
+        )
+        diff = model - flat_mp[active]
+        done = np.abs(diff) < NEWTON_TOL
+        iv[active[done]] = sigma[active[done]]
+        diff = diff[~done]
+        active = active[~done]
+        if active.size == 0:
+            break
+
+        vol_vega = vega(
+            flat_s[active],
+            flat_k[active],
+            flat_t[active],
+            flat_r[active],
+            sigma[active],
+            flat_q[active],
+        )
+        low_vega = vol_vega < VEGA_EPS
+        if np.all(low_vega):
+            break
+        active = active[~low_vega]
+        diff = diff[~low_vega]
+        vol_vega = vol_vega[~low_vega]
+
+        sigma_next = sigma[active] - diff / vol_vega
+        out_of_bounds = (sigma_next <= SIGMA_MIN) | (sigma_next >= SIGMA_MAX)
+        if np.all(out_of_bounds):
+            break
+        stable = ~out_of_bounds & (np.abs(sigma_next - sigma[active]) < NEWTON_TOL)
+        iv[active[stable]] = sigma_next[stable]
+        update = ~out_of_bounds & ~stable
+        sigma[active[update]] = sigma_next[update]
+        active = active[update]
+
+    for idx in np.flatnonzero(work):
+        if np.isfinite(iv[idx]):
+            continue
+        opt: OptionType = "call" if flat_call[idx] else "put"
+        try:
+            iv[idx] = _bisection(
+                float(flat_mp[idx]),
+                float(flat_s[idx]),
+                float(flat_k[idx]),
+                float(flat_t[idx]),
+                float(flat_r[idx]),
+                float(flat_q[idx]),
+                opt,
+            )
+        except ImpliedVolError:
+            continue
+
+    return iv.reshape(mp.shape)

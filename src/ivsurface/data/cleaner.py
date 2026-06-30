@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from ivsurface.data.rates import RiskFreeCurve
-from ivsurface.pricing.implied_vol import ImpliedVolError, implied_volatility
+from ivsurface.pricing.implied_vol import implied_volatility_array
 
 
 @dataclass(frozen=True)
@@ -139,22 +139,15 @@ def compute_implied_vols(
     cfg = config or CleanConfig()
     stats: dict[str, int] = {"input_rows": len(df)}
 
-    iv_values: list[float | None] = []
-    for row in df.itertuples(index=False):
-        try:
-            iv_values.append(
-                implied_volatility(
-                    float(row.mid_price),
-                    float(row.underlying_price),
-                    float(row.strike),
-                    float(row.t_years),
-                    float(row.risk_free_rate),
-                    row.option_type,  # type: ignore[arg-type]
-                    float(row.dividend_yield),
-                )
-            )
-        except ImpliedVolError:
-            iv_values.append(None)
+    iv_values = implied_volatility_array(
+        df["mid_price"].to_numpy(dtype=float),
+        df["underlying_price"].to_numpy(dtype=float),
+        df["strike"].to_numpy(dtype=float),
+        df["t_years"].to_numpy(dtype=float),
+        df["risk_free_rate"].to_numpy(dtype=float),
+        df["option_type"].to_numpy(),
+        df["dividend_yield"].to_numpy(dtype=float),
+    )
 
     with_iv = df.copy()
     with_iv["iv_mid"] = iv_values

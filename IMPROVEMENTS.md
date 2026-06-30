@@ -155,11 +155,11 @@ Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 
 ### PR 6 — Performance & robustesse (priorité moyenne)
 
-- [ ] Vectoriser `compute_implied_vols`.
-- [ ] Cache FFT Heston par slice en calibration.
-- [ ] Supprimer `HESTON_MODULE_VERSION` ; documenter `%autoreload` ou `importlib.reload`.
-- [ ] Migrer `py_vollib` → `vollib`.
-- [ ] Initial guess Heston depuis SVI (ATM vol, skew) — optionnel, configurable.
+- [x] Vectoriser `compute_implied_vols`.
+- [x] Cache FFT Heston par slice en calibration.
+- [x] Supprimer `HESTON_MODULE_VERSION` ; documenter `%autoreload` ou `importlib.reload`.
+- [x] Migrer `py_vollib` → `vollib`.
+- [x] Initial guess Heston depuis SVI (ATM vol, skew) — optionnel, configurable.
 
 ### PR 7 — Simulation & hedging (priorité moyenne, valeur pédagogique)
 

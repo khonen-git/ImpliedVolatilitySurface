@@ -16,7 +16,7 @@ from ivsurface.models.heston import (
     is_valid_heston,
     validation_errors,
 )
-from ivsurface.models.svi import CalibrationError
+from ivsurface.models.svi import CalibrationError, calibrate_svi_surface
 from ivsurface.pricing.black_scholes import call_price
 
 
@@ -183,3 +183,18 @@ def test_fit_metrics_heston() -> None:
     metrics = fit_metrics_heston(grid, df, params, max_expiries=2, min_t_years=1 / 365)
     assert not metrics.empty
     assert (metrics["rmse_iv"] >= 0).all()
+
+
+def test_calibrate_with_svi_initial_guess() -> None:
+    true_params = _default_params()
+    grid, df = _synthetic_calibration_df(true_params, noise=0.02, seed=2)
+    svi = calibrate_svi_surface(grid)
+    fitted = calibrate_heston(
+        grid,
+        df,
+        max_expiries=2,
+        min_t_years=1 / 365,
+        svi_calibrations=svi,
+        use_svi_initial_guess=True,
+    )
+    assert is_valid_heston(fitted)

@@ -2,11 +2,16 @@
 
 import numpy as np
 import pytest
-from py_vollib.black_scholes import black_scholes as py_bs
-from py_vollib.black_scholes.implied_volatility import implied_volatility as py_iv
+from vollib.black_scholes import black_scholes as py_bs
+from vollib.black_scholes.implied_volatility import implied_volatility as py_iv
 
 from ivsurface.pricing.black_scholes import call_price, price, put_price
-from ivsurface.pricing.implied_vol import ImpliedVolError, _intrinsic_value, implied_volatility
+from ivsurface.pricing.implied_vol import (
+    ImpliedVolError,
+    _intrinsic_value,
+    implied_volatility,
+    implied_volatility_array,
+)
 
 
 def _random_grid(n: int, seed: int = 99) -> dict[str, float | np.ndarray]:
@@ -42,7 +47,7 @@ def test_round_trip() -> None:
         assert repriced == pytest.approx(market_price, abs=1e-6)
 
 
-def test_cross_check_py_vollib() -> None:
+def test_cross_check_vollib() -> None:
     cases = [
         ("call", 100.0, 100.0, 0.5, 0.05, 0.2),
         ("put", 100.0, 105.0, 0.75, 0.03, 0.25),
@@ -81,3 +86,41 @@ def test_at_intrinsic_returns_sigma_min() -> None:
     intrinsic = float(call_price(S, K, T, r, 1e-6))
     recovered = implied_volatility(intrinsic, S, K, T, r, "call")
     assert recovered == pytest.approx(1e-6, abs=1e-8)
+
+
+def test_implied_volatility_array_matches_scalar() -> None:
+    grid = _random_grid(40, seed=3)
+    option_types = np.where(np.arange(len(grid["S"])) % 2 == 0, "call", "put")
+    prices = np.array(
+        [
+            float(
+                price(
+                    grid["S"][i],
+                    grid["K"][i],
+                    grid["T"][i],
+                    grid["r"][i],
+                    grid["sigma"][i],
+                    option_types[i],
+                )
+            )
+            for i in range(len(grid["S"]))
+        ]
+    )
+    batch = implied_volatility_array(
+        prices,
+        grid["S"],
+        grid["K"],
+        grid["T"],
+        grid["r"],
+        option_types,
+    )
+    for idx in range(len(grid["S"])):
+        scalar = implied_volatility(
+            float(prices[idx]),
+            float(grid["S"][idx]),
+            float(grid["K"][idx]),
+            float(grid["T"][idx]),
+            float(grid["r"][idx]),
+            option_types[idx],
+        )
+        assert batch[idx] == pytest.approx(scalar, abs=1e-5)

@@ -9,7 +9,11 @@ from ivsurface.pricing.black_scholes import (
     put_price,
 )
 from ivsurface.pricing.greeks import delta, gamma, greeks, rho, theta, vega
-from ivsurface.pricing.implied_vol import ImpliedVolError, implied_volatility
+from ivsurface.pricing.implied_vol import (
+    ImpliedVolError,
+    implied_volatility,
+    implied_volatility_array,
+)
 
 __all__ = [
     "ImpliedVolError",
@@ -21,6 +25,7 @@ __all__ = [
     "gamma",
     "greeks",
     "implied_volatility",
+    "implied_volatility_array",
     "price",
     "put_price",
     "rho",

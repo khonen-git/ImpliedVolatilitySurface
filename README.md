@@ -65,7 +65,8 @@ sigma = svi.svi_surface(t_years, log_moneyness)  # SSVISurface (T, k) → σ
 heston = run_heston_pipeline(df, stats)
 
 # Les deux, pipelines indépendants composés sur la même grille
-result = run_full_pipeline(df, stats)
+# (Heston peut réutiliser les fits SVI comme point de départ)
+result = run_full_pipeline(df, stats, heston_use_svi_guess=True)
 
 # Heston seul via le composeur
 result = run_full_pipeline(df, stats, run_svi=False, run_heston=True)
@@ -124,3 +125,5 @@ Les chaînes téléchargées sont mises en cache dans `data/cache/` (par défaut
 | `02_iv_surface.ipynb` | Surface IV, interpolation 2D |
 | `03_svi_calibration.ipynb` | Calibration Raw SVI par maturité |
 | `04_heston.ipynb` | Heston Carr-Madan, comparaison SVI vs marché |
+
+Après modification du code source dans Jupyter, recharger les modules avec `%load_ext autoreload` / `%autoreload 2`, ou `importlib.reload(module)` — un redémarrage complet du kernel reste la option la plus sûre.

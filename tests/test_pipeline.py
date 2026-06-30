@@ -40,6 +40,8 @@ def test_prepare_options_chain_spy() -> None:
     assert (df["spread_pct"].isna() | (df["spread_pct"] <= 0.20)).all()
     assert stats["final_rows"] == len(df)
     assert stats["expiries"] == df["expiry"].nunique()
+    assert "risk_free_curve" in stats
+    assert stats.get("dividend_yield_source") is not None
 
 
 @pytest.mark.integration

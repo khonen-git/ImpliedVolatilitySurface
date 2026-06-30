@@ -139,12 +139,12 @@ Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
 - [x] Remplacer l'interpolateur marché dans le pipeline SVI par `SVISurface`.
 - [x] Tests : cohérence slice, interpolation calendaire, comparaison vs points marché.
 
-### PR 4 — Qualité des inputs (priorité moyenne, impact quant fort)
+### PR 4 — Qualité des inputs (priorité moyenne, impact quant fort) ✅
 
-- [ ] Courbe de taux simple par maturité (ex. interpolation IRX → TNX selon `T`).
-- [ ] Fallback dividend yield documenté et configurable pour SPY.
-- [ ] Mode fetch expiries : courtes / longues / mix (pas seulement `expiries[:max_expiries]`).
-- [ ] Afficher sources (taux, q) explicitement dans Streamlit.
+- [x] Courbe de taux simple par maturité (interpolation IRX → TNX selon `T`).
+- [x] Fallback dividend yield documenté et configurable pour SPY.
+- [x] Mode fetch expiries : courtes / longues / mix.
+- [x] Afficher sources (taux, q) explicitement dans Streamlit.
 
 ### PR 5 — SSVI (priorité moyenne, effort élevé)
 
@@ -202,7 +202,7 @@ Impact ↑
 - [x] App Streamlit : smile marché / SVI / Heston ✅, surface SVI ✅, Greeks ✅.
 - [x] Surface évaluable `(T, k) → σ` via SVI (SSVI en PR5).
 - [x] Heston calibré sur prix marché ; comparaison triple formalisée (app + `run_full_pipeline`).
-- [ ] Inputs documentés : taux et dividendes par maturité (ou fallback explicite).
+- [x] Inputs documentés : taux term structure IRX→TNX, dividendes avec source explicite.
 - [ ] Au moins un scénario simulation ou delta-hedge démontré.
 - [x] Pas de données marché versionnées dans Git.
 

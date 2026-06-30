@@ -9,6 +9,7 @@ import pandas as pd
 
 from ivsurface.data.fetcher import DEFAULT_CACHE_DIR, load_options_chain
 from ivsurface.data.pipeline import prepare_options_chain
+from ivsurface.data.rates import ExpiryMode, FetchConfig
 from ivsurface.models.heston import (
     DEFAULT_MIN_T_YEARS,
     HestonParameters,
@@ -257,6 +258,7 @@ def fetch_clean_chain(
     ticker: str,
     *,
     max_expiries: int = 6,
+    expiry_mode: ExpiryMode = "short",
     source: str = "live",
     cache_path: str | None = None,
 ) -> tuple[pd.DataFrame, dict[str, object]]:
@@ -285,7 +287,7 @@ def fetch_clean_chain(
 
     df, stats = prepare_options_chain(
         ticker,
-        max_expiries=max_expiries,
+        fetch_config=FetchConfig(max_expiries=max_expiries, expiry_mode=expiry_mode),
         save=False,
     )
     stats = dict(stats)

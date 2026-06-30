@@ -109,7 +109,9 @@ src/ivsurface/
 ## Données
 
 - **Sous-jacent & options** : [yfinance](https://pypi.org/project/yfinance/) (SPY par défaut)
-- **Taux sans risque** : proxy `^IRX` (Treasury 13 semaines)
+- **Taux sans risque** : courbe simple `^IRX` (3M) → `^TNX` (10Y), interpolation linéaire en `T`
+- **Dividendes** : yfinance si disponible ; fallback SPY ≈ 1.3% (`DEFAULT_SPY_DIVIDEND_YIELD`)
+- **Expiries** : modes `short` / `long` / `mixed` via `FetchConfig`
 
 Les chaînes téléchargées sont mises en cache dans `data/cache/` (par défaut, via `prepare_options_chain`). Les notebooks peuvent utiliser le même répertoire ou un cache local ; ces fichiers ne sont pas versionnés.
 

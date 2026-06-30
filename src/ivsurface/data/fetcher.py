@@ -8,6 +8,8 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
+from ivsurface.data.rates import fetch_treasury_yield, select_expiries
+
 DEFAULT_RISK_FREE_TICKER = "^IRX"
 DEFAULT_CACHE_DIR = Path("data/cache")
 
@@ -49,28 +51,14 @@ def fetch_underlying(ticker: str) -> dict[str, float | str]:
 
 def fetch_risk_free_rate(ticker: str = DEFAULT_RISK_FREE_TICKER) -> dict[str, float | str]:
     """Return a risk-free rate proxy from a Treasury yield ticker (percent → decimal)."""
-    treasury = yf.Ticker(ticker)
-    info = treasury.info
-
-    yield_pct = info.get("regularMarketPrice") or info.get("previousClose")
-    if yield_pct is None:
-        history = treasury.history(period="5d")
-        if history.empty:
-            msg = f"No yield data available for {ticker}"
-            raise ValueError(msg)
-        yield_pct = float(history["Close"].iloc[-1])
-
-    return {
-        "ticker": ticker,
-        "rate": float(yield_pct) / 100.0,
-        "as_of": datetime.now(tz=UTC).isoformat(),
-    }
+    return fetch_treasury_yield(ticker)
 
 
 def fetch_options_chain(
     ticker: str,
     *,
     max_expiries: int | None = None,
+    expiry_mode: str = "short",
 ) -> pd.DataFrame:
     """Fetch all available option quotes for a ticker and return a flat DataFrame."""
     stock = yf.Ticker(ticker)
@@ -82,8 +70,7 @@ def fetch_options_chain(
         msg = f"No options expiries found for {ticker}"
         raise ValueError(msg)
 
-    if max_expiries is not None:
-        expiries = expiries[:max_expiries]
+    expiries = select_expiries(list(expiries), max_expiries, expiry_mode)  # type: ignore[arg-type]
 
     rows: list[dict] = []
     fetched_at = datetime.now(tz=UTC)

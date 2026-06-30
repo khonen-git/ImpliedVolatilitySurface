@@ -13,6 +13,7 @@ from ivsurface.data.cleaner import (
     enrich_options_chain,
 )
 from ivsurface.data.fetcher import normalize_dividend_yield
+from ivsurface.data.rates import RiskFreeCurve
 from ivsurface.pricing.black_scholes import call_price
 
 RAW_COLUMNS = [
@@ -116,6 +117,22 @@ def test_enrich_last_fallback() -> None:
     assert enriched.iloc[0]["quote_source"] == "last"
     assert enriched.iloc[0]["mid_price"] == pytest.approx(5.5)
     assert pd.isna(enriched.iloc[0]["spread_pct"])
+
+
+def test_enrich_term_structure_rates() -> None:
+    raw = _sample_raw_df()
+    curve = RiskFreeCurve(
+        short_ticker="^IRX",
+        long_ticker="^TNX",
+        short_t_years=0.25,
+        long_t_years=1.0,
+        short_rate=0.04,
+        long_rate=0.05,
+        as_of="2026-01-01T00:00:00+00:00",
+    )
+    enriched = enrich_options_chain(raw, q=0.02, risk_free_curve=curve)
+    assert enriched["risk_free_rate"].nunique() == 1
+    assert enriched.iloc[0]["risk_free_rate"] == pytest.approx(float(curve.rate_at(0.5)))
 
 
 def test_filter_zero_bid_ask() -> None:

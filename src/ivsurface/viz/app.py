@@ -29,6 +29,7 @@ from ivsurface.viz.plots import (
 def load_market_data(
     ticker: str,
     max_expiries: int,
+    expiry_mode: str,
     source: str,
     cache_path: str | None,
 ) -> tuple[pd.DataFrame, dict[str, object]]:
@@ -36,6 +37,7 @@ def load_market_data(
     return fetch_clean_chain(
         ticker,
         max_expiries=max_expiries,
+        expiry_mode=expiry_mode,  # type: ignore[arg-type]
         source=source,
         cache_path=cache_path,
     )
@@ -55,7 +57,7 @@ def _format_expiry(expiry: pd.Timestamp) -> str:
     return f"{pd.Timestamp(expiry).date()}"
 
 
-def _sidebar() -> tuple[str, int, str, str | None, bool]:
+def _sidebar() -> tuple[str, int, str, str | None, str, bool]:
     st.sidebar.header("Paramètres")
     ticker = st.sidebar.text_input("Ticker", value="SPY").upper().strip()
     source_label = st.sidebar.radio("Source", ["Live (yfinance)", "Cache parquet"])
@@ -71,9 +73,17 @@ def _sidebar() -> tuple[str, int, str, str | None, bool]:
             selected = st.sidebar.selectbox("Fichier cache", labels)
             cache_path = str(DEFAULT_CACHE_DIR / selected)
 
+    expiry_mode_labels = {
+        "Courtes (premières maturités)": "short",
+        "Longues (dernières maturités)": "long",
+        "Mixte (term structure)": "mixed",
+    }
+    expiry_label = st.sidebar.selectbox("Sélection expiries", list(expiry_mode_labels.keys()))
+    expiry_mode = expiry_mode_labels[expiry_label]
+
     max_expiries = st.sidebar.slider("Max expiries", min_value=3, max_value=15, value=6)
     refresh = st.sidebar.button("Refresh")
-    return ticker, max_expiries, source, cache_path, refresh
+    return ticker, max_expiries, source, cache_path, expiry_mode, refresh
 
 
 def _stat_float(
@@ -102,7 +112,17 @@ def _render_metadata(stats: dict[str, object]) -> None:
     rate = _stat_float(stats, "risk_free_rate", nested_key="rate")
     if rate is None:
         rate = _stat_float(stats, "risk_free_rate")
-    if rate is not None:
+    curve = stats.get("risk_free_curve")
+    if isinstance(curve, dict):
+        short_rate = float(curve["short_rate"])  # type: ignore[arg-type]
+        long_rate = float(curve["long_rate"])  # type: ignore[arg-type]
+        st.sidebar.metric("Taux court", f"{short_rate:.2%}")
+        st.sidebar.metric("Taux long", f"{long_rate:.2%}")
+        st.sidebar.caption(
+            f"Courbe: {curve['short_ticker']} → {curve['long_ticker']} "
+            f"(interpolation linéaire en T)"
+        )
+    elif rate is not None:
         st.sidebar.metric("Taux sans risque", f"{rate:.2%}")
 
     div_yield = _stat_float(stats, "dividend_yield")
@@ -110,6 +130,9 @@ def _render_metadata(stats: dict[str, object]) -> None:
         div_yield = _stat_float(stats["underlying"], "dividend_yield")  # type: ignore[arg-type]
     if div_yield is not None:
         st.sidebar.metric("Dividend yield", f"{div_yield:.2%}")
+        div_source = stats.get("dividend_yield_source")
+        if div_source:
+            st.sidebar.caption(f"Source dividende: {div_source}")
     if "fetched_at" in stats:
         st.sidebar.caption(f"Fetched at: {stats['fetched_at']}")
     st.sidebar.caption(
@@ -262,7 +285,7 @@ def main() -> None:
     st.set_page_config(page_title="IVSurface", layout="wide")
     st.title("IVSurface — Implied Volatility Surface")
 
-    ticker, max_expiries, source, cache_path, refresh = _sidebar()
+    ticker, max_expiries, source, cache_path, expiry_mode, refresh = _sidebar()
     if refresh:
         st.cache_data.clear()
 
@@ -271,7 +294,7 @@ def main() -> None:
         return
 
     try:
-        df, stats = load_market_data(ticker, max_expiries, source, cache_path)
+        df, stats = load_market_data(ticker, max_expiries, expiry_mode, source, cache_path)
     except Exception as exc:  # noqa: BLE001
         st.error(f"Erreur de chargement : {exc}")
         return

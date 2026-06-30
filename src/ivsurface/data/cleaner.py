@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from ivsurface.data.rates import RiskFreeCurve
 from ivsurface.pricing.implied_vol import ImpliedVolError, implied_volatility
 
 
@@ -26,19 +27,28 @@ class CleanConfig:
 def enrich_options_chain(
     df: pd.DataFrame,
     *,
-    r: float,
-    q: float | None,
+    r: float | None = None,
+    q: float | None = None,
+    risk_free_curve: RiskFreeCurve | None = None,
 ) -> pd.DataFrame:
     """Add pricing inputs and derived columns to a raw options chain."""
+    if r is None and risk_free_curve is None:
+        msg = "Either r or risk_free_curve must be provided"
+        raise ValueError(msg)
+
     enriched = df.copy()
     dividend_yield = 0.0 if q is None else float(q)
+
+    if risk_free_curve is not None:
+        enriched["risk_free_rate"] = risk_free_curve.rate_at(enriched["t_years"].to_numpy())
+    else:
+        enriched["risk_free_rate"] = float(r)
 
     bid = enriched["bid"].fillna(0.0)
     ask = enriched["ask"].fillna(0.0)
     last = enriched["last"].fillna(0.0)
     has_two_way = (bid > 0) & (ask > 0) & (ask >= bid)
 
-    enriched["risk_free_rate"] = float(r)
     enriched["dividend_yield"] = dividend_yield
     enriched["quote_source"] = np.where(
         has_two_way,

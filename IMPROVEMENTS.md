@@ -1,228 +1,228 @@
-# IVSurface — Plan d'améliorations
+# IVSurface — Improvement plan
 
-> Synthèse des revues et discussions (juin 2026).  
-> Objectif : clarifier les rôles SVI / surface / Heston, corriger les incohérences actuelles, et aligner le projet sur les pratiques quant tout en gardant la vocation pédagogique.
+> Summary of reviews and discussions (June 2026).  
+> Goal: clarify SVI / surface / Heston roles, fix current inconsistencies, and align the project with quant best practices while keeping its educational purpose.
 
 ---
 
-## Contexte : flow cible vs flow actuel
+## Context: target flow vs current flow
 
-### Flow souhaité (pédagogique)
+### Desired flow (educational)
 
 ```
-Données options brutes
-  → volatilités implicites
-  → calibration SVI
-  → surface propre
-  → calibration Heston
+Raw options data
+  → implied volatilities
+  → SVI calibration
+  → clean surface
+  → Heston calibration
   → pricing / simulation / hedging
 ```
 
-### Flow réel dans le code
+### Actual flow in the code
 
 ```
-Données brutes (yfinance)
-  → enrichissement + nettoyage
-  → IV implicites (inversion BS sur mid price)
-  → grille surface marché (OTM filtrés)
-       ├── calibration SVI (par slice, comparaison / métriques)
-       ├── interpolation 2D sur points marché (LinearNDInterpolator)
-       └── calibration Heston (notebook 04 uniquement, sur prix mid pondérés)
-  → pricing BS / Heston (fonctions isolées)
-  → Greeks BS (onglet Streamlit)
+Raw data (yfinance)
+  → enrichment + cleaning
+  → implied IV (BS inversion on mid price)
+  → market surface grid (filtered OTM)
+       ├── SVI calibration (per slice, comparison / metrics)
+       ├── 2D interpolation on market points (LinearNDInterpolator)
+       └── Heston calibration (notebook 04 only, on weighted mid prices)
+  → BS / Heston pricing (isolated functions)
+  → BS Greeks (Streamlit tab)
 ```
 
-### Écarts principaux
+### Main gaps
 
-| Étape | Flow souhaité | Réalité actuelle |
-|-------|---------------|------------------|
-| IV | ✅ | ✅ (+ nettoyage en amont, non mentionné dans le schéma) |
-| SVI → surface propre | SVI produit la surface | SVI est un overlay ; l'interpolateur utilise la **grille marché** |
-| Surface → Heston | Heston calibré sur surface SVI | Heston calibré **indépendamment** sur prix mid (`calibrate_heston(grid, df)`) |
-| Pricing / sim / hedging | Complet | Pricing ✅, simulation ❌, hedging ❌ |
-| Orchestration | Pipeline unique | Assemblage manuel (notebooks, `run_pipeline` partiel) |
+| Step | Desired flow | Current reality |
+|------|--------------|-----------------|
+| IV | ✅ | ✅ (+ upstream cleaning, not shown in diagram) |
+| SVI → clean surface | SVI produces the surface | SVI is an overlay; interpolator uses the **market grid** |
+| Surface → Heston | Heston calibrated on SVI surface | Heston calibrated **independently** on mid prices (`calibrate_heston(grid, df)`) |
+| Pricing / sim / hedging | Complete | Pricing ✅, simulation ❌, hedging ❌ |
+| Orchestration | Single pipeline | Manual assembly (notebooks, partial `run_pipeline`) |
 
 ---
 
-## Verdict SVI / Heston (pratique quant)
+## SVI / Heston verdict (quant practice)
 
-### Ce qui est correct dans le projet actuel
+### What is correct in the current project
 
-- **Heston calibré directement sur le marché** (prix mid, pondération spread/ATM) : approche standard (Cont & Tankov, Gatheral, QuantLib).
-- **SVI et Heston comparés côte à côte** sur les mêmes données : validation honnête des modèles.
-- Éviter une calibration Heston **uniquement** sur SVI : limite la double erreur de fit et la perte d'information quote-level.
+- **Heston calibrated directly on the market** (mid prices, spread/ATM weighting): standard approach (Cont & Tankov, Gatheral, QuantLib).
+- **SVI and Heston compared side by side** on the same data: honest model validation.
+- Avoiding Heston calibration **only** on SVI: limits double fit error and quote-level information loss.
 
-### Ce qui manque par rapport aux bonnes pratiques
+### What is missing vs best practices
 
-- **SVI devrait être la surface opérationnelle** (interpolation, plots, extrapolation), pas un cul-de-sac.
-- **Raw SVI slice par slice** ne garantit pas la cohérence calendaire → viser **SSVI** à terme.
-- L'interpolation linéaire sur points marché bruts est **moins robuste** qu'une surface paramétrique SVI/SSVI.
-- Heston pourrait **utiliser SVI/SSVI** comme initial guess ou régularisation, sans en faire la seule source.
+- **SVI should be the operational surface** (interpolation, plots, extrapolation), not a dead end.
+- **Raw SVI slice by slice** does not guarantee calendar coherence → aim for **SSVI** long term.
+- Linear interpolation on raw market points is **less robust** than a parametric SVI/SSVI surface.
+- Heston could **use SVI/SSVI** as initial guess or regularization, without making it the sole source.
 
-### Architecture cible recommandée
+### Recommended target architecture
 
 ```
-Marché nettoyé + IV
-    ├── SVI / SSVI  → surface opérationnelle (T, k) → σ
-    ├── Heston      → modèle dynamique (calibré sur prix marché)
-    │       (initial guess / régularisation optionnelle via SVI)
-    └── Comparaison marché vs SVI vs Heston
+Cleaned market + IV
+    ├── SVI / SSVI  → operational surface (T, k) → σ
+    ├── Heston      → dynamic model (calibrated on market prices)
+    │       (optional initial guess / regularization via SVI)
+    └── Market vs SVI vs Heston comparison
                 └── pricing / simulation / hedging
 ```
 
 ---
 
-## Revue du projet — constats
+## Project review — findings
 
-### Points forts
+### Strengths
 
-- Architecture modulaire claire (`data / pricing / surface / models / viz`).
-- Pricing Black-Scholes solide (put-call parity, limites, cross-check `py_vollib`).
-- Pipeline de nettoyage bien pensé (spread, deep OTM illiquide, log-moneyness forward).
-- Module Heston sérieux (Carr-Madan FFT + quadrature, Feller, multi-starts).
-- Tests et lint (`pytest`, `ruff`) en place.
+- Clear modular architecture (`data / pricing / surface / models / viz`).
+- Solid Black-Scholes pricing (put-call parity, limits, `py_vollib` cross-check).
+- Well-designed cleaning pipeline (spread, illiquid deep OTM, forward log-moneyness).
+- Serious Heston module (Carr-Madan FFT + quadrature, Feller, multi-starts).
+- Tests and lint (`pytest`, `ruff`) in place.
 
-### Problèmes concrets
+### Concrete issues
 
-1. **Test d'intégration SVI cassé sur SPY** — `test_svi_calibration_spy` échoue (`non-negativity constraint violated`).
-2. **Heston absent de l'app Streamlit** — Phase 6 marquée terminée mais `run_pipeline()` s'arrête à SVI.
-3. **Parquet versionnés dans Git** — `notebooks/data/cache/*.parquet` trackés (~912 Ko) alors que `data/cache/` est gitignoré.
-4. **Pas de CI** — aucun workflow GitHub Actions.
+1. **Broken SVI integration test on SPY** — `test_svi_calibration_spy` fails (`non-negativity constraint violated`).
+2. **Heston missing from Streamlit app** — Phase 6 marked complete but `run_pipeline()` stops at SVI.
+3. **Parquet files versioned in Git** — `notebooks/data/cache/*.parquet` tracked (~912 KB) while `data/cache/` is gitignored.
+4. **No CI** — no GitHub Actions workflow.
 
-### Modélisation
+### Modeling
 
-- Taux sans risque plat (`^IRX` 3M pour toutes les maturités).
-- Dividendes souvent à `0` si yfinance ne renvoie rien (biais forward / IV pour SPY).
-- `max_expiries` prend les maturités **les plus courtes**, pas un échantillon représentatif de la term structure.
-- SVI slice par slice sans contraintes calendaires.
-- `LinearNDInterpolator` sans garantie d'absence d'arbitrage.
+- Flat risk-free rate (`^IRX` 3M for all maturities).
+- Dividends often at `0` when yfinance returns nothing (forward / IV bias for SPY).
+- `max_expiries` takes the **shortest** maturities, not a representative sample of the term structure.
+- SVI slice by slice without calendar constraints.
+- `LinearNDInterpolator` with no no-arbitrage guarantee.
 
-### Qualité de code
+### Code quality
 
-- `compute_implied_vols` : boucle `itertuples` (lent sur grandes chaînes).
-- Boucles Python dans `carr_madan_call_price`, `heston_implied_vol_slice`.
-- `HESTON_MODULE_VERSION = 3` : contournement reload Jupyter, pas une API stable.
-- Duplication `_validate_inputs` / `_validate_pricing_inputs` dans `black_scholes.py`.
-- `# type: ignore` multiples ; pas de `mypy` en dev.
-- `py_vollib` déprécié (warning pytest).
-- `except Exception` trop large dans `app.py`.
+- `compute_implied_vols`: `itertuples` loop (slow on large chains).
+- Python loops in `carr_madan_call_price`, `heston_implied_vol_slice`.
+- `HESTON_MODULE_VERSION = 3`: Jupyter reload workaround, not a stable API.
+- Duplication `_validate_inputs` / `_validate_pricing_inputs` in `black_scholes.py`.
+- Multiple `# type: ignore`; no `mypy` in dev.
+- Deprecated `py_vollib` (pytest warning).
+- Overly broad `except Exception` in `app.py`.
 
 ### Documentation
 
-- ROADMAP : critères de succès non cochés, `ssvi.py` listé mais absent, Phase 6 ✅ vs Heston hors app.
-- Chemins cache incohérents (`data/cache/` vs `notebooks/data/cache/`).
+- ROADMAP: unchecked success criteria, `ssvi.py` listed but missing, Phase 6 ✅ vs Heston outside app.
+- Inconsistent cache paths (`data/cache/` vs `notebooks/data/cache/`).
 
 ---
 
-## Plan d'action
+## Action plan
 
-Classé par priorité. Chaque item peut devenir une PR ou un lot de travail.
+Ranked by priority. Each item can become a PR or work batch.
 
-### PR 1 — Fondations (priorité haute, effort faible) ✅
+### PR 1 — Foundations (high priority, low effort) ✅
 
-- [x] Corriger la calibration SVI sur données réelles (multi-starts, contraintes `a`, projection no-arbitrage).
-- [x] Faire passer `test_svi_calibration_spy` de façon stable.
-- [x] Ajouter CI GitHub Actions : `ruff check` + `pytest -m "not integration"`.
-- [x] Retirer `notebooks/data/cache/*.parquet` du Git ; ajouter au `.gitignore`.
-- [x] Unifier la documentation des chemins cache (`data/cache/`).
+- [x] Fix SVI calibration on real data (multi-starts, `a` constraints, no-arbitrage projection).
+- [x] Make `test_svi_calibration_spy` pass reliably.
+- [x] Add GitHub Actions CI: `ruff check` + `pytest -m "not integration"`.
+- [x] Remove `notebooks/data/cache/*.parquet` from Git; add to `.gitignore`.
+- [x] Unify cache path documentation (`data/cache/`).
 
-### PR 2 — Pipeline unifié + Heston dans l'app (priorité haute, effort moyen) ✅
+### PR 2 — Unified pipeline + Heston in app (high priority, medium effort) ✅
 
-- [x] Créer `run_full_pipeline()` retournant SVI + Heston + métriques.
-- [x] Intégrer Heston dans Streamlit (smile triple, métriques, statut sidebar).
-- [x] Documenter les rôles dans le README.
+- [x] Create `run_full_pipeline()` returning SVI + Heston + metrics.
+- [x] Integrate Heston in Streamlit (triple smile, metrics, sidebar status).
+- [x] Document roles in README.
 
-### PR 3 — SVI comme surface opérationnelle (priorité haute, effort moyen) ✅
+### PR 3 — SVI as operational surface (high priority, medium effort) ✅
 
-- [x] Introduire un evaluateur `SVISurface` : `(T, k) → σ` à partir des calibrations par expiry.
-- [x] Utiliser SVI pour plots 3D (Streamlit) et évaluation sur grille `(T, k)`.
-- [x] Remplacer l'interpolateur marché dans le pipeline SVI par `SVISurface`.
-- [x] Tests : cohérence slice, interpolation calendaire, comparaison vs points marché.
+- [x] Introduce `SVISurface` evaluator: `(T, k) → σ` from per-expiry calibrations.
+- [x] Use SVI for 3D plots (Streamlit) and evaluation on `(T, k)` grid.
+- [x] Replace market interpolator in SVI pipeline with `SVISurface`.
+- [x] Tests: slice consistency, calendar interpolation, comparison vs market points.
 
-### PR 4 — Qualité des inputs (priorité moyenne, impact quant fort) ✅
+### PR 4 — Input quality (medium priority, strong quant impact) ✅
 
-- [x] Courbe de taux simple par maturité (interpolation IRX → TNX selon `T`).
-- [x] Fallback dividend yield documenté et configurable pour SPY.
-- [x] Mode fetch expiries : courtes / longues / mix.
-- [x] Afficher sources (taux, q) explicitement dans Streamlit.
+- [x] Simple rate curve by maturity (IRX → TNX interpolation by `T`).
+- [x] Documented and configurable dividend yield fallback for SPY.
+- [x] Expiry fetch mode: short / long / mixed.
+- [x] Display sources (rates, q) explicitly in Streamlit.
 
-### PR 5 — SSVI (priorité moyenne, effort élevé)
+### PR 5 — SSVI (medium priority, high effort)
 
-- [x] Implémenter SSVI (Gatheral-Jacquier) pour surface globale cohérente.
-- [x] Contraintes calendar arbitrage (pénalité butterfly sur θ).
-- [x] Remplacer raw SVI slice-by-slice comme surface principale en prod pédagogique.
-- [ ] Notebook dédié ou extension de `03_svi_calibration.ipynb`.
+- [x] Implement SSVI (Gatheral-Jacquier) for coherent global surface.
+- [x] Calendar arbitrage constraints (butterfly penalty on θ).
+- [x] Replace raw SVI slice-by-slice as main surface in educational prod.
+- [ ] Dedicated notebook or extension of `03_svi_calibration.ipynb`.
 
-### PR 6 — Performance & robustesse (priorité moyenne)
+### PR 6 — Performance & robustness (medium priority)
 
-- [x] Vectoriser `compute_implied_vols`.
-- [x] Cache FFT Heston par slice en calibration.
-- [x] Supprimer `HESTON_MODULE_VERSION` ; documenter `%autoreload` ou `importlib.reload`.
-- [x] Migrer `py_vollib` → `vollib`.
-- [x] Initial guess Heston depuis SVI (ATM vol, skew) — optionnel, configurable.
+- [x] Vectorize `compute_implied_vols`.
+- [x] Heston FFT cache per slice in calibration.
+- [x] Remove `HESTON_MODULE_VERSION`; document `%autoreload` or `importlib.reload`.
+- [x] Migrate `py_vollib` → `vollib`.
+- [x] Heston initial guess from SVI (ATM vol, skew) — optional, configurable.
 
-### PR 7 — Simulation & hedging (priorité moyenne, valeur pédagogique)
+### PR 7 — Simulation & hedging (medium priority, educational value)
 
-- [x] Module `simulation/` : Monte Carlo Heston (scheme Euler ou QE).
-- [x] Backtest delta-hedge simple (BS ou Heston) avec P&L d'hedging error.
-- [x] Exemple pricing exotic (barrier / digital via Fourier) — démontre l'usage de Heston au-delà du smile fit.
+- [x] `simulation/` module: Heston Monte Carlo (Euler or QE scheme).
+- [x] Simple delta-hedge backtest (BS or Heston) with hedging error P&L.
+- [x] Exotic pricing example (barrier / digital via Fourier) — demonstrates Heston use beyond smile fit.
 - [x] Notebook `05_simulation_hedging.ipynb`.
 
-### PR 8 — Packaging & doc (effort faible)
+### PR 8 — Packaging & docs (low effort)
 
-- [x] Mettre à jour ROADMAP (critères de succès, statuts phases).
-- [x] Dépendances optionnelles : `[viz]` pour Streamlit/Plotly/Matplotlib.
-- [x] Lockfile ou pinning (`uv lock`) pour reproductibilité.
+- [x] Update ROADMAP (success criteria, phase statuses).
+- [x] Optional dependencies: `[viz]` for Streamlit/Plotly/Matplotlib.
+- [x] Lockfile or pinning (`uv lock`) for reproducibility.
 
 ---
 
-## Ordre d'exécution recommandé
+## Recommended execution order
 
 ```
 Impact ↑
 │
-│  ① PR 1 — Fix test SVI + CI + cache Git
-│  ② PR 2 — Pipeline unifié + Heston Streamlit
-│  ③ PR 3 — SVISurface opérationnelle
-│  ④ PR 4 — Taux / dividendes par maturité
+│  ① PR 1 — Fix SVI test + CI + Git cache
+│  ② PR 2 — Unified pipeline + Heston Streamlit
+│  ③ PR 3 — Operational SVISurface
+│  ④ PR 4 — Rates / dividends by maturity
 │  ⑤ PR 5 — SSVI
-│  ⑥ PR 6 — Performance & robustesse
+│  ⑥ PR 6 — Performance & robustness
 │  ⑦ PR 7 — Simulation & hedging
-│  ⑧ PR 8 — Packaging & doc
+│  ⑧ PR 8 — Packaging & docs
 │
 └──────────────────────────────────→ Effort
 ```
 
 ---
 
-## Critères de succès (mis à jour)
+## Success criteria (updated)
 
-- [x] Tous les tests passent (`pytest`, dont intégration SVI SPY stable ou marquée skip documenté).
-- [x] CI verte sur chaque push/PR (tests unitaires + ruff).
-- [x] App Streamlit : smile marché / SVI / Heston ✅, surface SSVI ✅, Greeks ✅.
-- [x] Surface évaluable `(T, k) → σ` via SSVI (raw SVI slice-by-slice en comparaison).
-- [x] Heston calibré sur prix marché ; comparaison triple formalisée (app + `run_full_pipeline`).
-- [x] Inputs documentés : taux term structure IRX→TNX, dividendes avec source explicite.
-- [x] Au moins un scénario simulation ou delta-hedge démontré.
-- [x] Pas de données marché versionnées dans Git.
-- [x] Lockfile `uv.lock` et extra `[viz]` documentés.
+- [x] All tests pass (`pytest`, including stable SPY SVI integration or documented skip).
+- [x] Green CI on every push/PR (unit tests + ruff).
+- [x] Streamlit app: market / SVI / Heston smile ✅, SSVI surface ✅, Greeks ✅.
+- [x] Surface evaluable `(T, k) → σ` via SSVI (raw SVI slice-by-slice for comparison).
+- [x] Heston calibrated on market prices; triple comparison formalized (app + `run_full_pipeline`).
+- [x] Documented inputs: IRX→TNX term structure rates, dividends with explicit source.
+- [x] At least one simulation or delta-hedge scenario demonstrated.
+- [x] No market data versioned in Git.
+- [x] `uv.lock` lockfile and `[viz]` extra documented.
 
 ---
 
-## Références internes
+## Internal references
 
-| Fichier | Rôle |
-|---------|------|
+| File | Role |
+|------|------|
 | `src/ivsurface/data/pipeline.py` | Fetch → clean → IV |
 | `src/ivsurface/viz/helpers.py` | `run_svi_pipeline`, `run_heston_pipeline`, `run_full_pipeline` |
-| `src/ivsurface/models/ssvi.py` | Calibration SSVI globale |
-| `src/ivsurface/simulation/` | MC Heston, hedging, exotiques |
+| `src/ivsurface/models/ssvi.py` | Global SSVI calibration |
+| `src/ivsurface/simulation/` | Heston MC, hedging, exotics |
 | `notebooks/05_simulation_hedging.ipynb` | Simulation & delta-hedge |
-| `ROADMAP.md` | Plan phases et critères de succès |
-| `uv.lock` | Lockfile dépendances |
+| `ROADMAP.md` | Phase plan and success criteria |
+| `uv.lock` | Dependency lockfile |
 
 ---
 
-## Prochaine étape
+## Next step
 
-Plan d'améliorations **PR 1–8 terminé**. Évolutions possibles hors scope v1 : données Polygon/Tradier, SSVI notebook dédié, packaging PyPI, CI avec `uv sync`.
+Improvement plan **PR 1–8 complete**. Possible evolutions outside v1 scope: Polygon/Tradier data, dedicated SSVI notebook, PyPI packaging, CI with `uv sync`.

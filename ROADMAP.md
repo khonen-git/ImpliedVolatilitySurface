@@ -1,35 +1,35 @@
 # IVSurface — Roadmap
 
-> Construction et calibration d'une surface de volatilité implicite à partir de données d'options réelles.
+> Build and calibrate an implied volatility surface from real options data.
 
-**Objectif** : comprendre le pricing d'options (Black-Scholes), reconstruire une surface IV, calibrer SSVI/SVI et Heston, simuler / couvrir, et présenter les résultats de façon interactive.
+**Goal**: understand option pricing (Black-Scholes), reconstruct an IV surface, calibrate SSVI/SVI and Heston, simulate / hedge, and present results interactively.
 
-**Statut global** : ✅ Phases 0–7 terminées (v1 pédagogique).
-
----
-
-## Stack technique
-
-| Couche | Choix | Rôle |
-|--------|-------|------|
-| Langage | Python 3.11+ | Standard quant finance, écosystème riche |
-| Numérique | `numpy`, `scipy` | Pricing, inversion IV, optimisation |
-| Données | `pandas`, `pyarrow` | Manipulation des chaînes d'options, cache parquet |
-| Validation BS | `vollib` | Cross-check uniquement, pas le cœur du projet |
-| Interpolation | `scipy.interpolate` | Surface 2D marché (legacy) + surfaces paramétriques |
-| Visualisation | `plotly`, `matplotlib` | Surfaces 3D, smiles (`pip install -e ".[viz]"`) |
-| Application | `Streamlit` | Démo / présentation (extra `[viz]`) |
-| Qualité | `pytest`, `ruff` | Tests et lint (extra `[dev]`) |
-| Packaging | `uv` + `uv.lock` | Reproducibilité des dépendances |
-| Données v1 | `yfinance` | SPY / QQQ / AAPL — gratuit, sans clé API |
-
-### Taux sans risque
-
-Courbe simple `^IRX` (3M) → `^TNX` (10Y), interpolation linéaire en `T`. Dividendes via yfinance avec fallback SPY documenté.
+**Overall status**: ✅ Phases 0–7 complete (v1 educational release).
 
 ---
 
-## Architecture (état actuel)
+## Tech stack
+
+| Layer | Choice | Role |
+|-------|--------|------|
+| Language | Python 3.11+ | Quant finance standard, rich ecosystem |
+| Numerics | `numpy`, `scipy` | Pricing, IV inversion, optimization |
+| Data | `pandas`, `pyarrow` | Options chain manipulation, parquet cache |
+| BS validation | `vollib` | Cross-check only, not the core of the project |
+| Interpolation | `scipy.interpolate` | 2D market surface (legacy) + parametric surfaces |
+| Visualization | `plotly`, `matplotlib` | 3D surfaces, smiles (`pip install -e ".[viz]"`) |
+| Application | `Streamlit` | Demo / presentation (extra `[viz]`) |
+| Quality | `pytest`, `ruff` | Tests and lint (extra `[dev]`) |
+| Packaging | `uv` + `uv.lock` | Reproducible dependencies |
+| Data v1 | `yfinance` | SPY / QQQ / AAPL — free, no API key |
+
+### Risk-free rate
+
+Simple curve `^IRX` (3M) → `^TNX` (10Y), linear interpolation in `T`. Dividends via yfinance with documented SPY fallback.
+
+---
+
+## Architecture (current state)
 
 ```
 IVSurface/
@@ -37,148 +37,148 @@ IVSurface/
 ├── uv.lock
 ├── README.md
 ├── ROADMAP.md
-├── data/cache/                     # parquet (non versionné)
+├── data/cache/                     # parquet (not versioned)
 ├── src/ivsurface/
 │   ├── data/                       # fetch, rates, pipeline
 │   ├── pricing/                    # BS, Greeks, IV
-│   ├── surface/                    # grille, SVISurface, interpolator
+│   ├── surface/                    # grid, SVISurface, interpolator
 │   ├── models/                     # SVI, SSVI, Heston
-│   ├── simulation/                 # MC Heston, hedging, exotiques
+│   ├── simulation/                 # Heston MC, hedging, exotics
 │   └── viz/                        # Plotly, Streamlit
 ├── notebooks/                      # 01 … 05
-└── tests/                          # unitaires + intégration réseau
+└── tests/                          # unit + network integration
 ```
 
 ---
 
 ## Phases
 
-### Phase 0 — Setup projet
-**Statut** : ✅ Terminé
+### Phase 0 — Project setup
+**Status**: ✅ Complete
 
-- [x] Repo installable (`pyproject.toml`, structure `src/`)
-- [x] `pytest`, `ruff`, CI GitHub Actions
-- [x] README, fetch SPY de validation
+- [x] Installable repo (`pyproject.toml`, `src/` layout)
+- [x] `pytest`, `ruff`, GitHub Actions CI
+- [x] README, SPY validation fetch
 
 ---
 
 ### Phase 1 — Black-Scholes
-**Statut** : ✅ Terminé
+**Status**: ✅ Complete
 
-- [x] Call/put, forward, Greeks analytiques
-- [x] Inversion IV Newton + bisection
-- [x] Cross-check `vollib`, put-call parity, limites
+- [x] Call/put, forward, analytical Greeks
+- [x] IV inversion Newton + bisection
+- [x] `vollib` cross-check, put-call parity, limits
 
-**Livrable** : `pricing/`, `01_black_scholes.ipynb`.
-
----
-
-### Phase 2 — Pipeline de données
-**Statut** : ✅ Terminé
-
-- [x] Fetch yfinance, enrichissement, nettoyage
-- [x] Courbe de taux IRX→TNX, dividendes, modes d'expiries
-- [x] IV mid vectorisée, cache parquet
-
-**Livrable** : `data/pipeline.py`, `prepare_options_chain()`.
+**Deliverable**: `pricing/`, `01_black_scholes.ipynb`.
 
 ---
 
-### Phase 3 — Surface de volatilité implicite
-**Statut** : ✅ Terminé
+### Phase 2 — Data pipeline
+**Status**: ✅ Complete
 
-- [x] Grille `(T, k, σ)`, smiles, interpolation marché
-- [x] Visualisation Plotly
+- [x] yfinance fetch, enrichment, cleaning
+- [x] IRX→TNX rate curve, dividends, expiry modes
+- [x] Vectorized mid IV, parquet cache
 
-**Livrable** : `surface/`, `02_iv_surface.ipynb`.
-
----
-
-### Phase 4 — Calibration SVI / SSVI
-**Statut** : ✅ Terminé
-
-- [x] Raw SVI par maturité (Gatheral), contraintes butterfly
-- [x] SSVI global (surface opérationnelle principale)
-- [x] Métriques RMSE par expiry
-
-**Livrable** : `models/svi.py`, `models/ssvi.py`, `03_svi_calibration.ipynb`.
+**Deliverable**: `data/pipeline.py`, `prepare_options_chain()`.
 
 ---
 
-### Phase 5 — Présentation
-**Statut** : ✅ Terminé
+### Phase 3 — Implied volatility surface
+**Status**: ✅ Complete
 
-- [x] Streamlit : fetch/cache, smiles triple (marché / SVI / Heston), surface 3D, Greeks
+- [x] Grid `(T, k, σ)`, smiles, market interpolation
+- [x] Plotly visualization
+
+**Deliverable**: `surface/`, `02_iv_surface.ipynb`.
+
+---
+
+### Phase 4 — SVI / SSVI calibration
+**Status**: ✅ Complete
+
+- [x] Raw SVI by maturity (Gatheral), butterfly constraints
+- [x] Global SSVI (main operational surface)
+- [x] RMSE metrics per expiry
+
+**Deliverable**: `models/svi.py`, `models/ssvi.py`, `03_svi_calibration.ipynb`.
+
+---
+
+### Phase 5 — Presentation
+**Status**: ✅ Complete
+
+- [x] Streamlit: fetch/cache, triple smile (market / SVI / Heston), 3D surface, Greeks
 - [x] Pipelines `run_svi_pipeline`, `run_heston_pipeline`, `run_full_pipeline`
 
-**Livrable** : `viz/app.py`.
+**Deliverable**: `viz/app.py`.
 
 ---
 
 ### Phase 6 — Heston
-**Statut** : ✅ Terminé
+**Status**: ✅ Complete
 
-- [x] Carr-Madan FFT + quadrature, calibration globale sur prix mid
-- [x] Comparaison marché / SVI / Heston (indépendants, pas séquentiels)
-- [x] Guess initial SVI optionnel, cache FFT en calibration
+- [x] Carr-Madan FFT + quadrature, global calibration on mid prices
+- [x] Market / SVI / Heston comparison (independent, not sequential)
+- [x] Optional SVI initial guess, FFT cache in calibration
 
-**Livrable** : `models/heston.py`, `04_heston.ipynb`.
+**Deliverable**: `models/heston.py`, `04_heston.ipynb`.
 
 ---
 
 ### Phase 7 — Simulation & hedging
-**Statut** : ✅ Terminé
+**Status**: ✅ Complete
 
-- [x] Monte Carlo Heston (Euler / QE)
-- [x] Backtest delta-hedge BS vs Heston
-- [x] Exotiques : digital (Gil-Pelaez), barrière down-and-out (COS + MC)
+- [x] Heston Monte Carlo (Euler / QE)
+- [x] Delta-hedge backtest BS vs Heston
+- [x] Exotics: digital (Gil-Pelaez), down-and-out barrier (COS + MC)
 
-**Livrable** : `simulation/`, `05_simulation_hedging.ipynb`.
-
----
-
-## Décisions techniques
-
-| Sujet | Décision | Justification |
-|-------|----------|---------------|
-| Moneyness | Forward log-moneyness `k = ln(K/F)` | Standard SVI, invariant à r/q |
-| Surface principale | SSVI | Cohérence calendaire vs raw SVI slice-by-slice |
-| Heston | Calibré sur prix mid | Smile fit ≠ dynamique ; parallèle à SVI/SSVI |
-| Prix pour IV | Mid `(bid + ask) / 2` | Robuste aux quotes unilatérales |
-| Ticker de référence | SPY | Liquide, données yfinance fiables |
-| Cache | Parquet local | Suffisant pour v1 pédagogique |
-| Dépendances viz | Extra `[viz]` | Cœur installable sans Streamlit/Plotly |
+**Deliverable**: `simulation/`, `05_simulation_hedging.ipynb`.
 
 ---
 
-## Hors scope (v1)
+## Technical decisions
 
-- Options américaines (early exercise)
-- Données temps réel / websockets
-- Production trading / exécution
-- Base de données relationnelle
-
----
-
-## Critères de succès
-
-- [x] Pricing BS validé à < 1e-6 vs `vollib` sur une grille de référence
-- [x] Surface IV reconstruite à partir de données SPY réelles
-- [x] Smiles visibles et commentés (skew, term structure)
-- [x] SVI / SSVI fit avec contraintes no-arbitrage
-- [x] App Streamlit ou notebooks présentables (`pip install -e ".[dev,viz]"`)
-- [x] Heston calibré sur prix marché, comparaison triple formalisée
-- [x] Scénario simulation / delta-hedge démontré (`05_simulation_hedging.ipynb`)
-- [x] CI verte (ruff + pytest unitaires)
-- [x] Pas de données marché versionnées dans Git
-- [x] Lockfile `uv.lock` pour reproductibilité
+| Topic | Decision | Rationale |
+|-------|----------|-----------|
+| Moneyness | Forward log-moneyness `k = ln(K/F)` | SVI standard, invariant to r/q |
+| Main surface | SSVI | Calendar coherence vs raw SVI slice-by-slice |
+| Heston | Calibrated on mid prices | Smile fit ≠ dynamics; parallel to SVI/SSVI |
+| Prices for IV | Mid `(bid + ask) / 2` | Robust to one-sided quotes |
+| Reference ticker | SPY | Liquid, reliable yfinance data |
+| Cache | Local parquet | Sufficient for v1 educational use |
+| Viz dependencies | Extra `[viz]` | Core installable without Streamlit/Plotly |
 
 ---
 
-## Installation recommandée
+## Out of scope (v1)
+
+- American options (early exercise)
+- Real-time data / websockets
+- Production trading / execution
+- Relational database
+
+---
+
+## Success criteria
+
+- [x] BS pricing validated to < 1e-6 vs `vollib` on a reference grid
+- [x] IV surface reconstructed from real SPY data
+- [x] Smiles visible and explained (skew, term structure)
+- [x] SVI / SSVI fit with no-arbitrage constraints
+- [x] Presentable Streamlit app or notebooks (`pip install -e ".[dev,viz]"`)
+- [x] Heston calibrated on market prices, triple comparison formalized
+- [x] Simulation / delta-hedge scenario demonstrated (`05_simulation_hedging.ipynb`)
+- [x] Green CI (ruff + unit tests)
+- [x] No market data versioned in Git
+- [x] `uv.lock` lockfile for reproducibility
+
+---
+
+## Recommended installation
 
 ```bash
-# Cœur + outils dev
+# Core + dev tools
 pip install -e ".[dev]"
 
 # Notebooks + Streamlit

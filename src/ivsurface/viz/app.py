@@ -25,7 +25,7 @@ from ivsurface.viz.plots import (
 )
 
 
-@st.cache_data(show_spinner="Chargement des données...")
+@st.cache_data(show_spinner="Loading data...")
 def load_market_data(
     ticker: str,
     max_expiries: int,
@@ -43,7 +43,7 @@ def load_market_data(
     )
 
 
-@st.cache_data(show_spinner="Construction de la surface...")
+@st.cache_data(show_spinner="Building surface...")
 def load_pipeline(
     df: pd.DataFrame,
     stats_json: str,
@@ -58,7 +58,7 @@ def _format_expiry(expiry: pd.Timestamp) -> str:
 
 
 def _sidebar() -> tuple[str, int, str, str | None, str, bool]:
-    st.sidebar.header("Paramètres")
+    st.sidebar.header("Settings")
     ticker = st.sidebar.text_input("Ticker", value="SPY").upper().strip()
     source_label = st.sidebar.radio("Source", ["Live (yfinance)", "Cache parquet"])
     source = "cache" if source_label.startswith("Cache") else "live"
@@ -67,18 +67,18 @@ def _sidebar() -> tuple[str, int, str, str | None, str, bool]:
     if source == "cache":
         cache_files = list_cache_files(ticker, DEFAULT_CACHE_DIR)
         if not cache_files:
-            st.sidebar.warning(f"Aucun cache trouvé pour {ticker}")
+            st.sidebar.warning(f"No cache found for {ticker}")
         else:
             labels = [path.name for path in cache_files]
-            selected = st.sidebar.selectbox("Fichier cache", labels)
+            selected = st.sidebar.selectbox("Cache file", labels)
             cache_path = str(DEFAULT_CACHE_DIR / selected)
 
     expiry_mode_labels = {
-        "Courtes (premières maturités)": "short",
-        "Longues (dernières maturités)": "long",
-        "Mixte (term structure)": "mixed",
+        "Short (nearest maturities)": "short",
+        "Long (farthest maturities)": "long",
+        "Mixed (term structure)": "mixed",
     }
-    expiry_label = st.sidebar.selectbox("Sélection expiries", list(expiry_mode_labels.keys()))
+    expiry_label = st.sidebar.selectbox("Expiry selection", list(expiry_mode_labels.keys()))
     expiry_mode = expiry_mode_labels[expiry_label]
 
     max_expiries = st.sidebar.slider("Max expiries", min_value=3, max_value=15, value=6)
@@ -102,7 +102,7 @@ def _stat_float(
 
 
 def _render_metadata(stats: dict[str, object]) -> None:
-    st.sidebar.subheader("Marché")
+    st.sidebar.subheader("Market")
     spot = _stat_float(stats, "spot")
     if spot is None and isinstance(stats.get("underlying"), dict):
         spot = _stat_float(stats["underlying"], "spot")  # type: ignore[arg-type]
@@ -116,14 +116,14 @@ def _render_metadata(stats: dict[str, object]) -> None:
     if isinstance(curve, dict):
         short_rate = float(curve["short_rate"])  # type: ignore[arg-type]
         long_rate = float(curve["long_rate"])  # type: ignore[arg-type]
-        st.sidebar.metric("Taux court", f"{short_rate:.2%}")
-        st.sidebar.metric("Taux long", f"{long_rate:.2%}")
+        st.sidebar.metric("Short rate", f"{short_rate:.2%}")
+        st.sidebar.metric("Long rate", f"{long_rate:.2%}")
         st.sidebar.caption(
-            f"Courbe: {curve['short_ticker']} → {curve['long_ticker']} "
-            f"(interpolation linéaire en T)"
+            f"Curve: {curve['short_ticker']} → {curve['long_ticker']} "
+            f"(linear interpolation in T)"
         )
     elif rate is not None:
-        st.sidebar.metric("Taux sans risque", f"{rate:.2%}")
+        st.sidebar.metric("Risk-free rate", f"{rate:.2%}")
 
     div_yield = _stat_float(stats, "dividend_yield")
     if div_yield is None and isinstance(stats.get("underlying"), dict):
@@ -132,20 +132,20 @@ def _render_metadata(stats: dict[str, object]) -> None:
         st.sidebar.metric("Dividend yield", f"{div_yield:.2%}")
         div_source = stats.get("dividend_yield_source")
         if div_source:
-            st.sidebar.caption(f"Source dividende: {div_source}")
+            st.sidebar.caption(f"Dividend source: {div_source}")
     if "fetched_at" in stats:
         st.sidebar.caption(f"Fetched at: {stats['fetched_at']}")
     st.sidebar.caption(
         f"Quotes: {stats.get('final_rows', '—')} | Expiries: {stats.get('expiries', '—')}"
     )
     if stats.get("ssvi_calibrated"):
-        st.sidebar.success("SSVI calibré")
+        st.sidebar.success("SSVI calibrated")
     if stats.get("svi_calibrated"):
-        st.sidebar.caption("Raw SVI conservé pour comparaison des smiles")
+        st.sidebar.caption("Raw SVI kept for smile comparison")
     if stats.get("heston_calibrated"):
-        st.sidebar.success("Heston calibré")
+        st.sidebar.success("Heston calibrated")
     elif stats.get("heston_error"):
-        st.sidebar.warning(f"Heston : {stats['heston_error']}")
+        st.sidebar.warning(f"Heston: {stats['heston_error']}")
 
 
 def _tab_smile(result: PipelineResult) -> None:
@@ -153,13 +153,13 @@ def _tab_smile(result: PipelineResult) -> None:
     has_heston = result.heston_params is not None
 
     if has_svi and has_heston:
-        title = "Smile — marché vs SVI vs Heston"
+        title = "Smile — market vs SVI vs Heston"
     elif has_svi:
-        title = "Smile — marché vs SVI"
+        title = "Smile — market vs SVI"
     elif has_heston:
-        title = "Smile — marché vs Heston"
+        title = "Smile — market vs Heston"
     else:
-        title = "Smile — marché"
+        title = "Smile — market"
     st.subheader(title)
 
     if has_svi:
@@ -167,7 +167,7 @@ def _tab_smile(result: PipelineResult) -> None:
     else:
         expiries = sorted(pd.Timestamp(e) for e in result.grid["expiry"].unique())
     if not expiries:
-        st.warning("Aucune expiry disponible.")
+        st.warning("No expiry available.")
         return
 
     expiry_labels = {_format_expiry(e): e for e in expiries}
@@ -196,7 +196,7 @@ def _tab_smile(result: PipelineResult) -> None:
         st.plotly_chart(plot_smile(result.grid, expiry), use_container_width=True)
         return
 
-    show_flat = st.checkbox("Afficher volatilité constante (ATM)", value=False)
+    show_flat = st.checkbox("Show constant volatility (ATM)", value=False)
 
     if show_flat:
         col1, col2 = st.columns(2)
@@ -222,7 +222,7 @@ def _tab_surface(result: PipelineResult) -> None:
     grid = result.grid
     st.plotly_chart(plot_iv_scatter_3d(grid), use_container_width=True)
     if result.svi_surface is None:
-        st.info("Surface SSVI disponible après calibration SVI.")
+        st.info("SSVI surface available after SVI calibration.")
         return
     t_range = (float(grid["t_years"].min()), float(grid["t_years"].max()))
     k_range = (float(grid["log_moneyness"].min()), float(grid["log_moneyness"].max()))
@@ -265,14 +265,14 @@ def _tab_greeks(result: PipelineResult) -> None:
 
 def _tab_metrics(result: PipelineResult) -> None:
     if result.metrics is not None and not result.metrics.empty:
-        st.subheader("Métriques raw SVI (comparaison)")
+        st.subheader("Raw SVI metrics (comparison)")
         st.dataframe(result.metrics, use_container_width=True)
         st.plotly_chart(plot_svi_fit_errors(result.metrics), use_container_width=True)
     elif result.stats.get("svi_calibrated") is False and result.calibrations is None:
-        st.info("Calibration SVI non exécutée.")
+        st.info("SVI calibration not run.")
 
     if result.metrics_ssvi is not None and not result.metrics_ssvi.empty:
-        st.subheader("Métriques SSVI")
+        st.subheader("SSVI metrics")
         if result.ssvi_params is not None:
             params = result.ssvi_params
             cols = st.columns(3)
@@ -281,7 +281,7 @@ def _tab_metrics(result: PipelineResult) -> None:
         st.dataframe(result.metrics_ssvi, use_container_width=True)
 
     if result.heston_params is not None and result.metrics_heston is not None:
-        st.subheader("Métriques Heston")
+        st.subheader("Heston metrics")
         params = result.heston_params
         cols = st.columns(5)
         labels = ("v0", "kappa", "theta", "sigma_v", "rho")
@@ -289,7 +289,7 @@ def _tab_metrics(result: PipelineResult) -> None:
             col.metric(name, f"{getattr(params, name):.4f}")
         st.dataframe(result.metrics_heston, use_container_width=True)
     elif result.stats.get("heston_error"):
-        st.info(f"Calibration Heston indisponible : {result.stats['heston_error']}")
+        st.info(f"Heston calibration unavailable: {result.stats['heston_error']}")
 
 
 def main() -> None:
@@ -301,17 +301,17 @@ def main() -> None:
         st.cache_data.clear()
 
     if source == "cache" and not cache_path:
-        st.info("Sélectionnez un fichier cache ou passez en mode Live.")
+        st.info("Select a cache file or switch to Live mode.")
         return
 
     try:
         df, stats = load_market_data(ticker, max_expiries, expiry_mode, source, cache_path)
     except Exception as exc:  # noqa: BLE001
-        st.error(f"Erreur de chargement : {exc}")
+        st.error(f"Loading error: {exc}")
         return
 
     if df.empty:
-        st.warning("Aucune donnée disponible.")
+        st.warning("No data available.")
         return
 
     _render_metadata(stats)
@@ -319,13 +319,13 @@ def main() -> None:
     try:
         pipeline = load_pipeline(df, str(stats))
     except Exception as exc:  # noqa: BLE001
-        st.error(f"Erreur pipeline : {exc}")
+        st.error(f"Pipeline error: {exc}")
         return
 
     _render_metadata({**stats, **pipeline.stats})
 
     tab_smile, tab_surface, tab_greeks, tab_metrics = st.tabs(
-        ["Smile / SVI / Heston", "Surface 3D", "Greeks", "Métriques"]
+        ["Smile / SVI / Heston", "Surface 3D", "Greeks", "Metrics"]
     )
     with tab_smile:
         _tab_smile(pipeline)
